@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="id"><head>
+<html lang="id">
+<head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Denah Tempat Duduk Acara</title>
@@ -84,6 +85,7 @@
     
     /* Mode Peserta Highlight */
     body.participant-mode .sidebar { display: none; }
+    body.participant-mode #topActions { display: none !important; }
     body.participant-mode .seat { cursor: default; }
     body.participant-mode .seat:hover { transform: none; }
     .seat.dimmed { opacity: 0.2; }
@@ -92,7 +94,7 @@
     /* Form & Tombol Sidebar */
     label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #334155; }
     .hint { font-size: 11px; color: #64748b; margin-top: -8px; margin-bottom: 12px; display: block; }
-    input[type="text"], input[type="number"], input[type="file"], select.sidebar-select {
+    input[type="text"], input[type="number"], input[type="password"], input[type="file"], select.sidebar-select {
       width: 100%; padding: 8px 10px; margin-bottom: 12px; box-sizing: border-box;
       border-radius: 6px; border: 1px solid var(--border); font-size: 13px; background: #fff;
     }
@@ -107,6 +109,9 @@
     .btn { padding: 9px 14px; border-radius: 6px; border: none; font-weight: 600; cursor: pointer; font-size: 13px; transition: 0.15s; }
     .btn-primary { background: var(--primary); color: white; width: 100%; margin-bottom: 8px; }
     .btn-primary:hover { background: #1d4ed8; }
+    .btn-publish { background: #7c3aed; color: white; }
+    .btn-publish:hover { background: #6d28d9; }
+    .btn-publish:disabled { background: #a78bfa; cursor: wait; }
     .btn-success { background: #059669; color: white; }
     .btn-success:hover { background: #047857; }
     .btn-excel { background: #15803d; color: white; }
@@ -115,7 +120,7 @@
     .btn-warning.active-tool { background: #b45309; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.35); }
     .btn-danger-outline {
       background: #fef2f2; color: var(--danger); border: 1px solid #fecaca;
-      width: 100%; margin-top: 4px;
+      width: 100%; margin-top: 6px;
     }
     .btn-danger-outline:hover { background: #fee2e2; }
     .btn-outline { background: #f1f5f9; color: #0f172a; border: 1px solid var(--border); }
@@ -125,6 +130,17 @@
       padding: 3px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; font-weight: 600;
     }
     .btn-danger-sm:hover { background: rgba(255,255,255,0.35); }
+
+    /* Modal Pengaturan GitHub Token */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      align-items: center; justify-content: center; z-index: 999; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: white; border-radius: 12px; padding: 22px; max-width: 420px; width: 100%;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    }
   </style>
 </head>
 <body class="participant-mode">
@@ -132,21 +148,20 @@
 <div class="topbar">
   <div>
     <strong style="font-size: 16px;" id="eventTitleDisplay">Denah Tempat Duduk Acara</strong>
-    <div style="font-size: 12px; color: #64748b;" id="modeSubtitle">Mode Panitia: Klik atau drag kursi untuk mengisi kelompok</div>
+    <div style="font-size: 12px; color: #64748b;" id="modeSubtitle">Pilih nama kelompok pada dropdown di bawah untuk mencari lokasi kursimu</div>
   </div>
   <div style="display: flex; gap: 8px; flex-wrap: wrap;" id="topActions">
-    <input type="file" id="loadHtmlInput" accept=".html" style="display: none;" onchange="loadFromExportedHTML(event)">
-    <button class="btn btn-outline" onclick="document.getElementById('loadHtmlInput').click()">📂 Load / Revisi File Fix</button>
+    <button class="btn btn-outline" onclick="openGithubModal()">⚙️ Token GitHub</button>
     <button class="btn btn-outline" id="toggleModeBtn" onclick="toggleMode()">Preview Mode Peserta</button>
     <button class="btn btn-excel" onclick="exportExcel()">📊 Download Excel (.xlsx)</button>
-    <button class="btn btn-success" id="exportHtmlBtn" onclick="exportFixedHTML()">🌐 Download HTML Fix</button>
+    <button class="btn btn-publish" id="publishGithubBtn" onclick="publishToGitHub()">🚀 Save & Publish ke GitHub</button>
   </div>
 </div>
 
 <div class="layout">
   <!-- SIDEBAR PANITIA -->
   <div class="sidebar">
-    <h4 style="margin-top: 0;">1. Pengaturan Layout &amp; Lorong</h4>
+    <h4 style="margin-top: 0;">1. Pengaturan Layout & Lorong</h4>
     <label>Nama Acara</label>
     <input type="text" id="eventTitleInput" value="Denah Tempat Duduk Acara" oninput="updateTitle()">
     
@@ -168,11 +183,12 @@
     <label>Lorong Horizontal (Setelah Baris Ke-)</label>
     <input type="text" id="rowAisles" value="" placeholder="Contoh: 4 (opsional)">
 
-    <button class="btn btn-primary" onclick="resetAndGenerate()">Terapkan / Reset Denah</button>
+    <button class="btn btn-primary" onclick="updateLayoutWithoutReset()">Terapkan Ukuran / Lorong</button>
+    <span class="hint">Menambah baris/kolom/lorong tidak akan mereset kursi yang sudah diisi.</span>
 
     <!-- TOMBOL EDIT BENTUK DENAH (HAPUS/MUNCULKAN KURSI) -->
     <button type="button" class="btn btn-warning" id="structureModeBtn" onclick="toggleStructureMode()">
-    Edit Bentuk Denah (Hapus Kursi)
+      Edit Bentuk Denah (Hapus Kursi)
     </button>
     <span class="hint" id="structureHint">Aktifkan untuk menghapus/memunculkan slot kursi agar bentuk denah bisa asimetris (tangga/piramida).</span>
 
@@ -194,25 +210,25 @@
 
     <h4 style="margin-top: 0; margin-bottom: 6px;">3. Pilih Kelompok</h4>
     <span class="hint" style="margin-top: 0;">Pilih kelompok di bawah, lalu klik/drag pada kursi.</span>
-    <select id="activeGroupDropdown" class="sidebar-select" onchange="onActiveGroupChange(this.value)"><option value="g_1795858498478_0">Abraham Surya Pratama (5 kursi)</option><option value="g_1795858498478_1">Adiel Belva Adrian (0 kursi)</option><option value="g_1795858498478_2">Adin Noel Kanugraha (0 kursi)</option><option value="g_1795858498478_3">Adriana Dwi Herpria Hinamalua (0 kursi)</option><option value="g_1795858498478_4">Agape Theodorus Thammara (0 kursi)</option><option value="g_1795858498478_5">Agnes Christiany Saely Nammora (0 kursi)</option><option value="g_1795858498478_6">Alleluis Sinaga (0 kursi)</option><option value="g_1795858498478_7">Amos Harol Turnip (0 kursi)</option><option value="g_1795858498478_8">Angelica Eleyda Hitijahubessy (0 kursi)</option><option value="g_1795858498478_9">Anggie Asbytha Lumban Gaol (0 kursi)</option><option value="g_1795858498478_10">Annisa Yohana Putri Saragih (0 kursi)</option><option value="g_1795858498478_11">Aria Hana Mariana (0 kursi)</option><option value="g_1795858498478_12">Arkananta Evan Sudjatmiko (0 kursi)</option><option value="g_1795858498478_13">Avelina Callysta Putri (0 kursi)</option><option value="g_1795858498478_14">Bagas Nathaniel Pradipta (0 kursi)</option><option value="g_1795858498478_15">Bivri Elga Azera (0 kursi)</option><option value="g_1795858498478_16">Brian Hasudungan Sinurat (0 kursi)</option><option value="g_1795858498478_17">Bryan Christian (0 kursi)</option><option value="g_1795858498478_18">Bryan Christian Dirly Pratama (0 kursi)</option><option value="g_1795858498478_19">Bryant Eleazar Dharmasusetya Suhin (0 kursi)</option><option value="g_1795858498478_20">Cakrawala Yedija Barus (0 kursi)</option><option value="g_1795858498478_21">Caleb Yuanda (0 kursi)</option><option value="g_1795858498478_22">Callista Fidelya Roba Gultom (0 kursi)</option><option value="g_1795858498478_23">Carens Chanda Claudhyta Hasan (7 kursi)</option><option value="g_1795858498478_24">Ceisearene Angela Lovely Sihombing (0 kursi)</option><option value="g_1795858498478_25">Christa Alethea Halim (0 kursi)</option><option value="g_1795858498478_26">Christinity Maretta Manalu (0 kursi)</option><option value="g_1795858498478_27">Christopher Joenathan Hindarto (0 kursi)</option><option value="g_1795858498478_28">Claudia Airin Dwi Arianti (0 kursi)</option><option value="g_1795858498478_29">Damai Smarandhari Gava Putri (0 kursi)</option><option value="g_1795858498478_30">Danendra Nusi Putra Rahanda (0 kursi)</option><option value="g_1795858498478_31">Davent Richard Susanto (0 kursi)</option><option value="g_1795858498478_32">David Christopher Wicaksono (0 kursi)</option><option value="g_1795858498478_33">David Ferdinand Sitindaon (0 kursi)</option><option value="g_1795858498478_34">David Wijaya (0 kursi)</option><option value="g_1795858498478_35">Dea Kristin Ginting (0 kursi)</option><option value="g_1795858498478_36">Devin Alfrets Sombounaung (0 kursi)</option><option value="g_1795858498478_37">Devon Lianris Panggabean (0 kursi)</option><option value="g_1795858498478_38">Diady Danareza (0 kursi)</option><option value="g_1795858498478_39">Dinda Yossana Siagian (0 kursi)</option><option value="g_1795858498478_40">Dita Amelia Risti (0 kursi)</option><option value="g_1795858498478_41">Elgracio Iryananda Omega (0 kursi)</option><option value="g_1795858498478_42">Elgracito Iryanda Endia (0 kursi)</option><option value="g_1795858498478_43">Elshaday Pretty Bulean (0 kursi)</option><option value="g_1795858498478_44">Emmaynuela Louisya Angel Manihuruk (0 kursi)</option><option value="g_1795858498478_45">Endriko Eliazar Damanik (0 kursi)</option><option value="g_1795858498478_46">Evan Mahadika Budhie Pratama (0 kursi)</option><option value="g_1795858498478_47">Evelyn Natalia Siagian (0 kursi)</option><option value="g_1795858498478_48">Evelyn Selma Ravelia (0 kursi)</option><option value="g_1795858498478_49">F. Stevani Gloria Siregar (0 kursi)</option><option value="g_1795858498478_50">Faith Nadine Amorra Yuwono (0 kursi)</option><option value="g_1795858498478_51">Felicia Calista Siringoringo (0 kursi)</option><option value="g_1795858498478_52">Felisiensiana Septivia Ivanka (0 kursi)</option><option value="g_1795858498478_53">Frity Hutasoit (0 kursi)</option><option value="g_1795858498478_54">Gabriel Hadi Melvanto Sihaloho (0 kursi)</option><option value="g_1795858498478_55">Gabyuna Manuela Sidauruk (0 kursi)</option><option value="g_1795858498478_56">Geraldino Yacob Purba (0 kursi)</option><option value="g_1795858498478_57">Gladys Brilliant (0 kursi)</option><option value="g_1795858498478_58">Gleamy Jesua Thamrin (0 kursi)</option><option value="g_1795858498478_59">Javier Caleb Nugroho (0 kursi)</option><option value="g_1795858498478_60">Jeff Rehobot Hasian L Gaol (0 kursi)</option><option value="g_1795858498478_61">Jenny Greaty Resti Emor (0 kursi)</option><option value="g_1795858498478_62">Jessica Ribka Margaretha Sihombing (0 kursi)</option><option value="g_1795858498478_63">Jessica Zefanya Panjaitan (0 kursi)</option><option value="g_1795858498478_64">Jesslyn Manuela Shalomita (0 kursi)</option><option value="g_1795858498478_65">Jhonatan Pratama Lidiono (0 kursi)</option><option value="g_1795858498478_66">Johan Alwi Guevara Hutajulu (0 kursi)</option><option value="g_1795858498478_67">Jois Valentin Purba (0 kursi)</option><option value="g_1795858498478_68">Jonatan Pebrianto Purba (0 kursi)</option><option value="g_1795858498478_69">Jonathan Abimanyu Trisno (0 kursi)</option><option value="g_1795858498478_70">Jonathan Septian Herlambang (0 kursi)</option><option value="g_1795858498478_71">Jonathan Zelig Sutopo (0 kursi)</option><option value="g_1795858498478_72">Joses Jacob Van Java (0 kursi)</option><option value="g_1795858498478_73">Joshua Theofillus Dwi Saputra (0 kursi)</option><option value="g_1795858498478_74">Juara Pangondolan Clemenza Siahaan (0 kursi)</option><option value="g_1795858498478_75">Kasih Kristanti Novianto (0 kursi)</option><option value="g_1795858498478_76">Kayla Riza Putri Irjayanto (0 kursi)</option><option value="g_1795858498478_77">Kenny Gabriel Manurung (0 kursi)</option><option value="g_1795858498478_78">Kesia Masyia (0 kursi)</option><option value="g_1795858498478_79">Laura Artauli Simamora (0 kursi)</option><option value="g_1795858498478_80">Lewisha Merijeane Christania Purba (0 kursi)</option><option value="g_1795858498478_81">Lidya Angel Anastasya Nikijuluw (0 kursi)</option><option value="g_1795858498478_82">Lindsey Gunawan (0 kursi)</option><option value="g_1795858498478_83">Marcello Lipping (0 kursi)</option><option value="g_1795858498478_84">Margareth Hanna Anggia Manurung (0 kursi)</option><option value="g_1795858498478_85">Mario Napitupulu (0 kursi)</option><option value="g_1795858498478_86">Marolop William Daud (0 kursi)</option><option value="g_1795858498478_87">Martha Setiowati Pratama Londong (0 kursi)</option><option value="g_1795858498478_88">MARTIN SIMANJUNTAK (0 kursi)</option><option value="g_1795858498478_89">Michael Stiphen Kornelis Pangaribuan (0 kursi)</option><option value="g_1795858498478_90">Mikhael Christian Hartono (0 kursi)</option><option value="g_1795858498478_91">Mikhael Dave Bagus Adityaputra (0 kursi)</option><option value="g_1795858498478_92">Natanael Markus Alpredo Panggabean (0 kursi)</option><option value="g_1795858498478_93">Natasha Abigail Putri Pribadi (0 kursi)</option><option value="g_1795858498478_94">Natasya Tiara Regina (0 kursi)</option><option value="g_1795858498478_95">Nathanael Oliver Amadhika Yuswana (0 kursi)</option><option value="g_1795858498478_96">Nathanael Vanza Adinugroho (0 kursi)</option><option value="g_1795858498478_97">Nicholas Pranata Leasa (0 kursi)</option><option value="g_1795858498478_98">Novena Meilinda Winata (0 kursi)</option><option value="g_1795858498478_99">Olga Nayaranti Sianturi (0 kursi)</option><option value="g_1795858498478_100">Paskanita Chelsea Jalagabe Simatupang (0 kursi)</option><option value="g_1795858498478_101">Piet Avin Dutabuana (0 kursi)</option><option value="g_1795858498478_102">Prof Maria (0 kursi)</option><option value="g_1795858498478_103">Prof Prabowo (0 kursi)</option><option value="g_1795858498478_104">Prof Saut (0 kursi)</option><option value="g_1795858498478_105">Pak Dharma (0 kursi)</option><option value="g_1795858498478_106">Queena Diva Daniel (0 kursi)</option><option value="g_1795858498478_107">Rafael Yeheskiel Doloksaribu (0 kursi)</option><option value="g_1795858498478_108">Raisha Annette Gultom (0 kursi)</option><option value="g_1795858498478_109">Raston Marchel Octora Sinukaban (0 kursi)</option><option value="g_1795858498478_110">Refaldi Dwi Saputra (0 kursi)</option><option value="g_1795858498478_111">Remantya Blessiyo Rahsaty (0 kursi)</option><option value="g_1795858498478_112">Rennard Filbert Tanjaya (0 kursi)</option><option value="g_1795858498478_113">Reychel Talitha Septevania (0 kursi)</option><option value="g_1795858498478_114">Rouvie Waraney Luciano Sampouw (0 kursi)</option><option value="g_1795858498478_115">Roxanne Octadiva Agung (0 kursi)</option><option value="g_1795858498478_116">Rut Jovita Naibaho (0 kursi)</option><option value="g_1795858498478_117">Ruth Chelsia Manik (0 kursi)</option><option value="g_1795858498478_118">Salomo Soritua Nababan (0 kursi)</option><option value="g_1795858498478_119">Samuel Justin Setiawan (0 kursi)</option><option value="g_1795858498478_120">Sophia Natalia Samosir (0 kursi)</option><option value="g_1795858498478_121">Srikandi Aritonang (0 kursi)</option><option value="g_1795858498478_122">Stefanus Yosua Mamamoba (0 kursi)</option><option value="g_1795858498478_123">Stella Bratandari (12 kursi)</option><option value="g_1795858498478_124">Synthia Ghael Kandace Hutasoit (0 kursi)</option><option value="g_1795858498478_125">Tabitha Madeline De Yong (0 kursi)</option><option value="g_1795858498478_126">Tesalonika Eunike Widodo (0 kursi)</option><option value="g_1795858498478_127">Tessalonika Samosir (0 kursi)</option><option value="g_1795858498478_128">Tiffanie Yosepha Audree Hasiani Simanjuntak (0 kursi)</option><option value="g_1795858498478_129">Tobias Orlando Purba (0 kursi)</option><option value="g_1795858498478_130">Valerine Marcella Rau (0 kursi)</option><option value="g_1795858498478_131">Vanya Patia Vinauli Gultom (0 kursi)</option><option value="g_1795858498478_132">Veronika Stefani Pangaribuan (0 kursi)</option><option value="g_1795858498478_133">Vincent Alexander Bryan Warouw (0 kursi)</option><option value="g_1795858498478_134">Wendyta Bella Nathalia (0 kursi)</option><option value="g_1795858498478_135">William Nicholas Pardede (0 kursi)</option><option value="g_1795858498478_136">William Pranata (0 kursi)</option><option value="g_1795858498478_137">Willy Marcelius (0 kursi)</option><option value="g_1795858498478_138">Yehezkiel Deardo Sihotang (0 kursi)</option><option value="g_1795858498478_139">Yesica Ingrita Manik (0 kursi)</option><option value="g_1795858498478_140">Yosua Dwi Pradipto (0 kursi)</option><option value="g_1795858498478_141">Zefanya Enika Isadora Prihyatagung (0 kursi)</option><option value="g_1795858498478_142">Zeldano Shan Oeffie (0 kursi)</option></select>
-    <div id="activeGroupInfo" class="active-group-info" style="display: flex; background-color: rgb(101, 163, 13); color: rgb(255, 255, 255);">
-        <span>7 kursi terpilih</span>
-        <button type="button" class="btn-danger-sm" onclick="deleteGroup('g_1795858498478_23')">Hapus</button>
-      </div>
-    <button type="button" class="btn btn-danger-outline" onclick="clearAllGroups()">Hapus Semua Kelompok &amp; Reset</button>
+    <select id="activeGroupDropdown" class="sidebar-select" onchange="onActiveGroupChange(this.value)"></select>
+    <div id="activeGroupInfo" class="active-group-info"></div>
+    <button type="button" class="btn btn-danger-outline" onclick="clearSeatsOnly()">Kosongkan Warna Kursi Saja</button>
+    <button type="button" class="btn btn-danger-outline" onclick="clearAllGroups()">Hapus Semua Kelompok & Reset</button>
   </div>
 
   <!-- AREA UTAMA DENAH -->
   <div class="main">
     <div class="filter-bar">
       <label for="groupDropdown">Cari Lokasi Kelompok:</label>
-      <select id="groupDropdown" class="group-dropdown" onchange="onDropdownChange(this.value)"><option value="">-- Tampilkan Semua Kelompok --</option><option value="g_1795858498478_0">Abraham Surya Pratama (5 kursi)</option><option value="g_1795858498478_1">Adiel Belva Adrian (0 kursi)</option><option value="g_1795858498478_2">Adin Noel Kanugraha (0 kursi)</option><option value="g_1795858498478_3">Adriana Dwi Herpria Hinamalua (0 kursi)</option><option value="g_1795858498478_4">Agape Theodorus Thammara (0 kursi)</option><option value="g_1795858498478_5">Agnes Christiany Saely Nammora (0 kursi)</option><option value="g_1795858498478_6">Alleluis Sinaga (0 kursi)</option><option value="g_1795858498478_7">Amos Harol Turnip (0 kursi)</option><option value="g_1795858498478_8">Angelica Eleyda Hitijahubessy (0 kursi)</option><option value="g_1795858498478_9">Anggie Asbytha Lumban Gaol (0 kursi)</option><option value="g_1795858498478_10">Annisa Yohana Putri Saragih (0 kursi)</option><option value="g_1795858498478_11">Aria Hana Mariana (0 kursi)</option><option value="g_1795858498478_12">Arkananta Evan Sudjatmiko (0 kursi)</option><option value="g_1795858498478_13">Avelina Callysta Putri (0 kursi)</option><option value="g_1795858498478_14">Bagas Nathaniel Pradipta (0 kursi)</option><option value="g_1795858498478_15">Bivri Elga Azera (0 kursi)</option><option value="g_1795858498478_16">Brian Hasudungan Sinurat (0 kursi)</option><option value="g_1795858498478_17">Bryan Christian (0 kursi)</option><option value="g_1795858498478_18">Bryan Christian Dirly Pratama (0 kursi)</option><option value="g_1795858498478_19">Bryant Eleazar Dharmasusetya Suhin (0 kursi)</option><option value="g_1795858498478_20">Cakrawala Yedija Barus (0 kursi)</option><option value="g_1795858498478_21">Caleb Yuanda (0 kursi)</option><option value="g_1795858498478_22">Callista Fidelya Roba Gultom (0 kursi)</option><option value="g_1795858498478_23">Carens Chanda Claudhyta Hasan (7 kursi)</option><option value="g_1795858498478_24">Ceisearene Angela Lovely Sihombing (0 kursi)</option><option value="g_1795858498478_25">Christa Alethea Halim (0 kursi)</option><option value="g_1795858498478_26">Christinity Maretta Manalu (0 kursi)</option><option value="g_1795858498478_27">Christopher Joenathan Hindarto (0 kursi)</option><option value="g_1795858498478_28">Claudia Airin Dwi Arianti (0 kursi)</option><option value="g_1795858498478_29">Damai Smarandhari Gava Putri (0 kursi)</option><option value="g_1795858498478_30">Danendra Nusi Putra Rahanda (0 kursi)</option><option value="g_1795858498478_31">Davent Richard Susanto (0 kursi)</option><option value="g_1795858498478_32">David Christopher Wicaksono (0 kursi)</option><option value="g_1795858498478_33">David Ferdinand Sitindaon (0 kursi)</option><option value="g_1795858498478_34">David Wijaya (0 kursi)</option><option value="g_1795858498478_35">Dea Kristin Ginting (0 kursi)</option><option value="g_1795858498478_36">Devin Alfrets Sombounaung (0 kursi)</option><option value="g_1795858498478_37">Devon Lianris Panggabean (0 kursi)</option><option value="g_1795858498478_38">Diady Danareza (0 kursi)</option><option value="g_1795858498478_39">Dinda Yossana Siagian (0 kursi)</option><option value="g_1795858498478_40">Dita Amelia Risti (0 kursi)</option><option value="g_1795858498478_41">Elgracio Iryananda Omega (0 kursi)</option><option value="g_1795858498478_42">Elgracito Iryanda Endia (0 kursi)</option><option value="g_1795858498478_43">Elshaday Pretty Bulean (0 kursi)</option><option value="g_1795858498478_44">Emmaynuela Louisya Angel Manihuruk (0 kursi)</option><option value="g_1795858498478_45">Endriko Eliazar Damanik (0 kursi)</option><option value="g_1795858498478_46">Evan Mahadika Budhie Pratama (0 kursi)</option><option value="g_1795858498478_47">Evelyn Natalia Siagian (0 kursi)</option><option value="g_1795858498478_48">Evelyn Selma Ravelia (0 kursi)</option><option value="g_1795858498478_49">F. Stevani Gloria Siregar (0 kursi)</option><option value="g_1795858498478_50">Faith Nadine Amorra Yuwono (0 kursi)</option><option value="g_1795858498478_51">Felicia Calista Siringoringo (0 kursi)</option><option value="g_1795858498478_52">Felisiensiana Septivia Ivanka (0 kursi)</option><option value="g_1795858498478_53">Frity Hutasoit (0 kursi)</option><option value="g_1795858498478_54">Gabriel Hadi Melvanto Sihaloho (0 kursi)</option><option value="g_1795858498478_55">Gabyuna Manuela Sidauruk (0 kursi)</option><option value="g_1795858498478_56">Geraldino Yacob Purba (0 kursi)</option><option value="g_1795858498478_57">Gladys Brilliant (0 kursi)</option><option value="g_1795858498478_58">Gleamy Jesua Thamrin (0 kursi)</option><option value="g_1795858498478_59">Javier Caleb Nugroho (0 kursi)</option><option value="g_1795858498478_60">Jeff Rehobot Hasian L Gaol (0 kursi)</option><option value="g_1795858498478_61">Jenny Greaty Resti Emor (0 kursi)</option><option value="g_1795858498478_62">Jessica Ribka Margaretha Sihombing (0 kursi)</option><option value="g_1795858498478_63">Jessica Zefanya Panjaitan (0 kursi)</option><option value="g_1795858498478_64">Jesslyn Manuela Shalomita (0 kursi)</option><option value="g_1795858498478_65">Jhonatan Pratama Lidiono (0 kursi)</option><option value="g_1795858498478_66">Johan Alwi Guevara Hutajulu (0 kursi)</option><option value="g_1795858498478_67">Jois Valentin Purba (0 kursi)</option><option value="g_1795858498478_68">Jonatan Pebrianto Purba (0 kursi)</option><option value="g_1795858498478_69">Jonathan Abimanyu Trisno (0 kursi)</option><option value="g_1795858498478_70">Jonathan Septian Herlambang (0 kursi)</option><option value="g_1795858498478_71">Jonathan Zelig Sutopo (0 kursi)</option><option value="g_1795858498478_72">Joses Jacob Van Java (0 kursi)</option><option value="g_1795858498478_73">Joshua Theofillus Dwi Saputra (0 kursi)</option><option value="g_1795858498478_74">Juara Pangondolan Clemenza Siahaan (0 kursi)</option><option value="g_1795858498478_75">Kasih Kristanti Novianto (0 kursi)</option><option value="g_1795858498478_76">Kayla Riza Putri Irjayanto (0 kursi)</option><option value="g_1795858498478_77">Kenny Gabriel Manurung (0 kursi)</option><option value="g_1795858498478_78">Kesia Masyia (0 kursi)</option><option value="g_1795858498478_79">Laura Artauli Simamora (0 kursi)</option><option value="g_1795858498478_80">Lewisha Merijeane Christania Purba (0 kursi)</option><option value="g_1795858498478_81">Lidya Angel Anastasya Nikijuluw (0 kursi)</option><option value="g_1795858498478_82">Lindsey Gunawan (0 kursi)</option><option value="g_1795858498478_83">Marcello Lipping (0 kursi)</option><option value="g_1795858498478_84">Margareth Hanna Anggia Manurung (0 kursi)</option><option value="g_1795858498478_85">Mario Napitupulu (0 kursi)</option><option value="g_1795858498478_86">Marolop William Daud (0 kursi)</option><option value="g_1795858498478_87">Martha Setiowati Pratama Londong (0 kursi)</option><option value="g_1795858498478_88">MARTIN SIMANJUNTAK (0 kursi)</option><option value="g_1795858498478_89">Michael Stiphen Kornelis Pangaribuan (0 kursi)</option><option value="g_1795858498478_90">Mikhael Christian Hartono (0 kursi)</option><option value="g_1795858498478_91">Mikhael Dave Bagus Adityaputra (0 kursi)</option><option value="g_1795858498478_92">Natanael Markus Alpredo Panggabean (0 kursi)</option><option value="g_1795858498478_93">Natasha Abigail Putri Pribadi (0 kursi)</option><option value="g_1795858498478_94">Natasya Tiara Regina (0 kursi)</option><option value="g_1795858498478_95">Nathanael Oliver Amadhika Yuswana (0 kursi)</option><option value="g_1795858498478_96">Nathanael Vanza Adinugroho (0 kursi)</option><option value="g_1795858498478_97">Nicholas Pranata Leasa (0 kursi)</option><option value="g_1795858498478_98">Novena Meilinda Winata (0 kursi)</option><option value="g_1795858498478_99">Olga Nayaranti Sianturi (0 kursi)</option><option value="g_1795858498478_100">Paskanita Chelsea Jalagabe Simatupang (0 kursi)</option><option value="g_1795858498478_101">Piet Avin Dutabuana (0 kursi)</option><option value="g_1795858498478_102">Prof Maria (0 kursi)</option><option value="g_1795858498478_103">Prof Prabowo (0 kursi)</option><option value="g_1795858498478_104">Prof Saut (0 kursi)</option><option value="g_1795858498478_105">Pak Dharma (0 kursi)</option><option value="g_1795858498478_106">Queena Diva Daniel (0 kursi)</option><option value="g_1795858498478_107">Rafael Yeheskiel Doloksaribu (0 kursi)</option><option value="g_1795858498478_108">Raisha Annette Gultom (0 kursi)</option><option value="g_1795858498478_109">Raston Marchel Octora Sinukaban (0 kursi)</option><option value="g_1795858498478_110">Refaldi Dwi Saputra (0 kursi)</option><option value="g_1795858498478_111">Remantya Blessiyo Rahsaty (0 kursi)</option><option value="g_1795858498478_112">Rennard Filbert Tanjaya (0 kursi)</option><option value="g_1795858498478_113">Reychel Talitha Septevania (0 kursi)</option><option value="g_1795858498478_114">Rouvie Waraney Luciano Sampouw (0 kursi)</option><option value="g_1795858498478_115">Roxanne Octadiva Agung (0 kursi)</option><option value="g_1795858498478_116">Rut Jovita Naibaho (0 kursi)</option><option value="g_1795858498478_117">Ruth Chelsia Manik (0 kursi)</option><option value="g_1795858498478_118">Salomo Soritua Nababan (0 kursi)</option><option value="g_1795858498478_119">Samuel Justin Setiawan (0 kursi)</option><option value="g_1795858498478_120">Sophia Natalia Samosir (0 kursi)</option><option value="g_1795858498478_121">Srikandi Aritonang (0 kursi)</option><option value="g_1795858498478_122">Stefanus Yosua Mamamoba (0 kursi)</option><option value="g_1795858498478_123">Stella Bratandari (12 kursi)</option><option value="g_1795858498478_124">Synthia Ghael Kandace Hutasoit (0 kursi)</option><option value="g_1795858498478_125">Tabitha Madeline De Yong (0 kursi)</option><option value="g_1795858498478_126">Tesalonika Eunike Widodo (0 kursi)</option><option value="g_1795858498478_127">Tessalonika Samosir (0 kursi)</option><option value="g_1795858498478_128">Tiffanie Yosepha Audree Hasiani Simanjuntak (0 kursi)</option><option value="g_1795858498478_129">Tobias Orlando Purba (0 kursi)</option><option value="g_1795858498478_130">Valerine Marcella Rau (0 kursi)</option><option value="g_1795858498478_131">Vanya Patia Vinauli Gultom (0 kursi)</option><option value="g_1795858498478_132">Veronika Stefani Pangaribuan (0 kursi)</option><option value="g_1795858498478_133">Vincent Alexander Bryan Warouw (0 kursi)</option><option value="g_1795858498478_134">Wendyta Bella Nathalia (0 kursi)</option><option value="g_1795858498478_135">William Nicholas Pardede (0 kursi)</option><option value="g_1795858498478_136">William Pranata (0 kursi)</option><option value="g_1795858498478_137">Willy Marcelius (0 kursi)</option><option value="g_1795858498478_138">Yehezkiel Deardo Sihotang (0 kursi)</option><option value="g_1795858498478_139">Yesica Ingrita Manik (0 kursi)</option><option value="g_1795858498478_140">Yosua Dwi Pradipto (0 kursi)</option><option value="g_1795858498478_141">Zefanya Enika Isadora Prihyatagung (0 kursi)</option><option value="g_1795858498478_142">Zeldano Shan Oeffie (0 kursi)</option></select>
-      <span id="selectedGroupBadge" class="group-badge" style="display: none;"></span>
+      <select id="groupDropdown" class="group-dropdown" onchange="onDropdownChange(this.value)">
+        <option value="">-- Tampilkan Semua Kelompok --</option>
+      </select>
+      <span id="selectedGroupBadge" class="group-badge"></span>
     </div>
 
     <div class="stage-and-grid">
       <div class="stage">PANGGUNG / LAYAR UTAMA</div>
-      <div id="seatGrid" class="grid" style="grid-template-columns: 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 28px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 28px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 28px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px;"></div>
+      <div id="seatGrid" class="grid"></div>
     </div>
 
     <div style="margin-top: 20px; font-size: 12px; color: #64748b; text-align: center;">
@@ -221,15 +237,46 @@
   </div>
 </div>
 
-<script id="saved-state" type="application/json">{"title":"Denah Tempat Duduk Acara","rows":12,"cols":70,"colAisles":[12,32,52],"rowAisles":[],"groups":[{"id":"g_1795858498478_0","name":"Abraham Surya Pratama","color":"#2563eb","text":"#ffffff"},{"id":"g_1795858498478_1","name":"Adiel Belva Adrian","color":"#059669","text":"#ffffff"},{"id":"g_1795858498478_2","name":"Adin Noel Kanugraha","color":"#d97706","text":"#ffffff"},{"id":"g_1795858498478_3","name":"Adriana Dwi Herpria Hinamalua","color":"#7c3aed","text":"#ffffff"},{"id":"g_1795858498478_4","name":"Agape Theodorus Thammara","color":"#db2777","text":"#ffffff"},{"id":"g_1795858498478_5","name":"Agnes Christiany Saely Nammora","color":"#0891b2","text":"#ffffff"},{"id":"g_1795858498478_6","name":"Alleluis Sinaga","color":"#dc2626","text":"#ffffff"},{"id":"g_1795858498478_7","name":"Amos Harol Turnip","color":"#4f46e5","text":"#ffffff"},{"id":"g_1795858498478_8","name":"Angelica Eleyda Hitijahubessy","color":"#65a30d","text":"#ffffff"},{"id":"g_1795858498478_9","name":"Anggie Asbytha Lumban Gaol","color":"#ea580c","text":"#ffffff"},{"id":"g_1795858498478_10","name":"Annisa Yohana Putri Saragih","color":"#0d9488","text":"#ffffff"},{"id":"g_1795858498478_11","name":"Aria Hana Mariana","color":"#9333ea","text":"#ffffff"},{"id":"g_1795858498478_12","name":"Arkananta Evan Sudjatmiko","color":"#e11d48","text":"#ffffff"},{"id":"g_1795858498478_13","name":"Avelina Callysta Putri","color":"#0284c7","text":"#ffffff"},{"id":"g_1795858498478_14","name":"Bagas Nathaniel Pradipta","color":"#ca8a04","text":"#ffffff"},{"id":"g_1795858498478_15","name":"Bivri Elga Azera","color":"#2563eb","text":"#ffffff"},{"id":"g_1795858498478_16","name":"Brian Hasudungan Sinurat","color":"#059669","text":"#ffffff"},{"id":"g_1795858498478_17","name":"Bryan Christian","color":"#d97706","text":"#ffffff"},{"id":"g_1795858498478_18","name":"Bryan Christian Dirly Pratama","color":"#7c3aed","text":"#ffffff"},{"id":"g_1795858498478_19","name":"Bryant Eleazar Dharmasusetya Suhin","color":"#db2777","text":"#ffffff"},{"id":"g_1795858498478_20","name":"Cakrawala Yedija Barus","color":"#0891b2","text":"#ffffff"},{"id":"g_1795858498478_21","name":"Caleb Yuanda","color":"#dc2626","text":"#ffffff"},{"id":"g_1795858498478_22","name":"Callista Fidelya Roba Gultom","color":"#4f46e5","text":"#ffffff"},{"id":"g_1795858498478_23","name":"Carens Chanda Claudhyta Hasan","color":"#65a30d","text":"#ffffff"},{"id":"g_1795858498478_24","name":"Ceisearene Angela Lovely Sihombing","color":"#ea580c","text":"#ffffff"},{"id":"g_1795858498478_25","name":"Christa Alethea Halim","color":"#0d9488","text":"#ffffff"},{"id":"g_1795858498478_26","name":"Christinity Maretta Manalu","color":"#9333ea","text":"#ffffff"},{"id":"g_1795858498478_27","name":"Christopher Joenathan Hindarto","color":"#e11d48","text":"#ffffff"},{"id":"g_1795858498478_28","name":"Claudia Airin Dwi Arianti","color":"#0284c7","text":"#ffffff"},{"id":"g_1795858498478_29","name":"Damai Smarandhari Gava Putri","color":"#ca8a04","text":"#ffffff"},{"id":"g_1795858498478_30","name":"Danendra Nusi Putra Rahanda","color":"#2563eb","text":"#ffffff"},{"id":"g_1795858498478_31","name":"Davent Richard Susanto","color":"#059669","text":"#ffffff"},{"id":"g_1795858498478_32","name":"David Christopher Wicaksono","color":"#d97706","text":"#ffffff"},{"id":"g_1795858498478_33","name":"David Ferdinand Sitindaon","color":"#7c3aed","text":"#ffffff"},{"id":"g_1795858498478_34","name":"David Wijaya","color":"#db2777","text":"#ffffff"},{"id":"g_1795858498478_35","name":"Dea Kristin Ginting","color":"#0891b2","text":"#ffffff"},{"id":"g_1795858498478_36","name":"Devin Alfrets Sombounaung","color":"#dc2626","text":"#ffffff"},{"id":"g_1795858498478_37","name":"Devon Lianris Panggabean","color":"#4f46e5","text":"#ffffff"},{"id":"g_1795858498478_38","name":"Diady Danareza","color":"#65a30d","text":"#ffffff"},{"id":"g_1795858498478_39","name":"Dinda Yossana Siagian","color":"#ea580c","text":"#ffffff"},{"id":"g_1795858498478_40","name":"Dita Amelia Risti","color":"#0d9488","text":"#ffffff"},{"id":"g_1795858498478_41","name":"Elgracio Iryananda Omega","color":"#9333ea","text":"#ffffff"},{"id":"g_1795858498478_42","name":"Elgracito Iryanda Endia","color":"#e11d48","text":"#ffffff"},{"id":"g_1795858498478_43","name":"Elshaday Pretty Bulean","color":"#0284c7","text":"#ffffff"},{"id":"g_1795858498478_44","name":"Emmaynuela Louisya Angel Manihuruk","color":"#ca8a04","text":"#ffffff"},{"id":"g_1795858498478_45","name":"Endriko Eliazar Damanik","color":"#2563eb","text":"#ffffff"},{"id":"g_1795858498478_46","name":"Evan Mahadika Budhie Pratama","color":"#059669","text":"#ffffff"},{"id":"g_1795858498478_47","name":"Evelyn Natalia Siagian","color":"#d97706","text":"#ffffff"},{"id":"g_1795858498478_48","name":"Evelyn Selma Ravelia","color":"#7c3aed","text":"#ffffff"},{"id":"g_1795858498478_49","name":"F. Stevani Gloria Siregar","color":"#db2777","text":"#ffffff"},{"id":"g_1795858498478_50","name":"Faith Nadine Amorra Yuwono","color":"#0891b2","text":"#ffffff"},{"id":"g_1795858498478_51","name":"Felicia Calista Siringoringo","color":"#dc2626","text":"#ffffff"},{"id":"g_1795858498478_52","name":"Felisiensiana Septivia Ivanka","color":"#4f46e5","text":"#ffffff"},{"id":"g_1795858498478_53","name":"Frity Hutasoit","color":"#65a30d","text":"#ffffff"},{"id":"g_1795858498478_54","name":"Gabriel Hadi Melvanto Sihaloho","color":"#ea580c","text":"#ffffff"},{"id":"g_1795858498478_55","name":"Gabyuna Manuela Sidauruk","color":"#0d9488","text":"#ffffff"},{"id":"g_1795858498478_56","name":"Geraldino Yacob Purba","color":"#9333ea","text":"#ffffff"},{"id":"g_1795858498478_57","name":"Gladys Brilliant","color":"#e11d48","text":"#ffffff"},{"id":"g_1795858498478_58","name":"Gleamy Jesua Thamrin","color":"#0284c7","text":"#ffffff"},{"id":"g_1795858498478_59","name":"Javier Caleb Nugroho","color":"#ca8a04","text":"#ffffff"},{"id":"g_1795858498478_60","name":"Jeff Rehobot Hasian L Gaol","color":"#2563eb","text":"#ffffff"},{"id":"g_1795858498478_61","name":"Jenny Greaty Resti Emor","color":"#059669","text":"#ffffff"},{"id":"g_1795858498478_62","name":"Jessica Ribka Margaretha Sihombing","color":"#d97706","text":"#ffffff"},{"id":"g_1795858498478_63","name":"Jessica Zefanya Panjaitan","color":"#7c3aed","text":"#ffffff"},{"id":"g_1795858498478_64","name":"Jesslyn Manuela Shalomita","color":"#db2777","text":"#ffffff"},{"id":"g_1795858498478_65","name":"Jhonatan Pratama Lidiono","color":"#0891b2","text":"#ffffff"},{"id":"g_1795858498478_66","name":"Johan Alwi Guevara Hutajulu","color":"#dc2626","text":"#ffffff"},{"id":"g_1795858498478_67","name":"Jois Valentin Purba","color":"#4f46e5","text":"#ffffff"},{"id":"g_1795858498478_68","name":"Jonatan Pebrianto Purba","color":"#65a30d","text":"#ffffff"},{"id":"g_1795858498478_69","name":"Jonathan Abimanyu Trisno","color":"#ea580c","text":"#ffffff"},{"id":"g_1795858498478_70","name":"Jonathan Septian Herlambang","color":"#0d9488","text":"#ffffff"},{"id":"g_1795858498478_71","name":"Jonathan Zelig Sutopo","color":"#9333ea","text":"#ffffff"},{"id":"g_1795858498478_72","name":"Joses Jacob Van Java","color":"#e11d48","text":"#ffffff"},{"id":"g_1795858498478_73","name":"Joshua Theofillus Dwi Saputra","color":"#0284c7","text":"#ffffff"},{"id":"g_1795858498478_74","name":"Juara Pangondolan Clemenza Siahaan","color":"#ca8a04","text":"#ffffff"},{"id":"g_1795858498478_75","name":"Kasih Kristanti Novianto","color":"#2563eb","text":"#ffffff"},{"id":"g_1795858498478_76","name":"Kayla Riza Putri Irjayanto","color":"#059669","text":"#ffffff"},{"id":"g_1795858498478_77","name":"Kenny Gabriel Manurung","color":"#d97706","text":"#ffffff"},{"id":"g_1795858498478_78","name":"Kesia Masyia","color":"#7c3aed","text":"#ffffff"},{"id":"g_1795858498478_79","name":"Laura Artauli Simamora","color":"#db2777","text":"#ffffff"},{"id":"g_1795858498478_80","name":"Lewisha Merijeane Christania Purba","color":"#0891b2","text":"#ffffff"},{"id":"g_1795858498478_81","name":"Lidya Angel Anastasya Nikijuluw","color":"#dc2626","text":"#ffffff"},{"id":"g_1795858498478_82","name":"Lindsey Gunawan","color":"#4f46e5","text":"#ffffff"},{"id":"g_1795858498478_83","name":"Marcello Lipping","color":"#65a30d","text":"#ffffff"},{"id":"g_1795858498478_84","name":"Margareth Hanna Anggia Manurung","color":"#ea580c","text":"#ffffff"},{"id":"g_1795858498478_85","name":"Mario Napitupulu","color":"#0d9488","text":"#ffffff"},{"id":"g_1795858498478_86","name":"Marolop William Daud","color":"#9333ea","text":"#ffffff"},{"id":"g_1795858498478_87","name":"Martha Setiowati Pratama Londong","color":"#e11d48","text":"#ffffff"},{"id":"g_1795858498478_88","name":"MARTIN SIMANJUNTAK","color":"#0284c7","text":"#ffffff"},{"id":"g_1795858498478_89","name":"Michael Stiphen Kornelis Pangaribuan","color":"#ca8a04","text":"#ffffff"},{"id":"g_1795858498478_90","name":"Mikhael Christian Hartono","color":"#2563eb","text":"#ffffff"},{"id":"g_1795858498478_91","name":"Mikhael Dave Bagus Adityaputra","color":"#059669","text":"#ffffff"},{"id":"g_1795858498478_92","name":"Natanael Markus Alpredo Panggabean","color":"#d97706","text":"#ffffff"},{"id":"g_1795858498478_93","name":"Natasha Abigail Putri Pribadi","color":"#7c3aed","text":"#ffffff"},{"id":"g_1795858498478_94","name":"Natasya Tiara Regina","color":"#db2777","text":"#ffffff"},{"id":"g_1795858498478_95","name":"Nathanael Oliver Amadhika Yuswana","color":"#0891b2","text":"#ffffff"},{"id":"g_1795858498478_96","name":"Nathanael Vanza Adinugroho","color":"#dc2626","text":"#ffffff"},{"id":"g_1795858498478_97","name":"Nicholas Pranata Leasa","color":"#4f46e5","text":"#ffffff"},{"id":"g_1795858498478_98","name":"Novena Meilinda Winata","color":"#65a30d","text":"#ffffff"},{"id":"g_1795858498478_99","name":"Olga Nayaranti Sianturi","color":"#ea580c","text":"#ffffff"},{"id":"g_1795858498478_100","name":"Paskanita Chelsea Jalagabe Simatupang","color":"#0d9488","text":"#ffffff"},{"id":"g_1795858498478_101","name":"Piet Avin Dutabuana","color":"#9333ea","text":"#ffffff"},{"id":"g_1795858498478_102","name":"Prof Maria","color":"#e11d48","text":"#ffffff"},{"id":"g_1795858498478_103","name":"Prof Prabowo","color":"#0284c7","text":"#ffffff"},{"id":"g_1795858498478_104","name":"Prof Saut","color":"#ca8a04","text":"#ffffff"},{"id":"g_1795858498478_105","name":"Pak Dharma","color":"#2563eb","text":"#ffffff"},{"id":"g_1795858498478_106","name":"Queena Diva Daniel","color":"#059669","text":"#ffffff"},{"id":"g_1795858498478_107","name":"Rafael Yeheskiel Doloksaribu","color":"#d97706","text":"#ffffff"},{"id":"g_1795858498478_108","name":"Raisha Annette Gultom","color":"#7c3aed","text":"#ffffff"},{"id":"g_1795858498478_109","name":"Raston Marchel Octora Sinukaban","color":"#db2777","text":"#ffffff"},{"id":"g_1795858498478_110","name":"Refaldi Dwi Saputra","color":"#0891b2","text":"#ffffff"},{"id":"g_1795858498478_111","name":"Remantya Blessiyo Rahsaty","color":"#dc2626","text":"#ffffff"},{"id":"g_1795858498478_112","name":"Rennard Filbert Tanjaya","color":"#4f46e5","text":"#ffffff"},{"id":"g_1795858498478_113","name":"Reychel Talitha Septevania","color":"#65a30d","text":"#ffffff"},{"id":"g_1795858498478_114","name":"Rouvie Waraney Luciano Sampouw","color":"#ea580c","text":"#ffffff"},{"id":"g_1795858498478_115","name":"Roxanne Octadiva Agung","color":"#0d9488","text":"#ffffff"},{"id":"g_1795858498478_116","name":"Rut Jovita Naibaho","color":"#9333ea","text":"#ffffff"},{"id":"g_1795858498478_117","name":"Ruth Chelsia Manik","color":"#e11d48","text":"#ffffff"},{"id":"g_1795858498478_118","name":"Salomo Soritua Nababan","color":"#0284c7","text":"#ffffff"},{"id":"g_1795858498478_119","name":"Samuel Justin Setiawan","color":"#ca8a04","text":"#ffffff"},{"id":"g_1795858498478_120","name":"Sophia Natalia Samosir","color":"#2563eb","text":"#ffffff"},{"id":"g_1795858498478_121","name":"Srikandi Aritonang","color":"#059669","text":"#ffffff"},{"id":"g_1795858498478_122","name":"Stefanus Yosua Mamamoba","color":"#d97706","text":"#ffffff"},{"id":"g_1795858498478_123","name":"Stella Bratandari","color":"#7c3aed","text":"#ffffff"},{"id":"g_1795858498478_124","name":"Synthia Ghael Kandace Hutasoit","color":"#db2777","text":"#ffffff"},{"id":"g_1795858498478_125","name":"Tabitha Madeline De Yong","color":"#0891b2","text":"#ffffff"},{"id":"g_1795858498478_126","name":"Tesalonika Eunike Widodo","color":"#dc2626","text":"#ffffff"},{"id":"g_1795858498478_127","name":"Tessalonika Samosir","color":"#4f46e5","text":"#ffffff"},{"id":"g_1795858498478_128","name":"Tiffanie Yosepha Audree Hasiani Simanjuntak","color":"#65a30d","text":"#ffffff"},{"id":"g_1795858498478_129","name":"Tobias Orlando Purba","color":"#ea580c","text":"#ffffff"},{"id":"g_1795858498478_130","name":"Valerine Marcella Rau","color":"#0d9488","text":"#ffffff"},{"id":"g_1795858498478_131","name":"Vanya Patia Vinauli Gultom","color":"#9333ea","text":"#ffffff"},{"id":"g_1795858498478_132","name":"Veronika Stefani Pangaribuan","color":"#e11d48","text":"#ffffff"},{"id":"g_1795858498478_133","name":"Vincent Alexander Bryan Warouw","color":"#0284c7","text":"#ffffff"},{"id":"g_1795858498478_134","name":"Wendyta Bella Nathalia","color":"#ca8a04","text":"#ffffff"},{"id":"g_1795858498478_135","name":"William Nicholas Pardede","color":"#2563eb","text":"#ffffff"},{"id":"g_1795858498478_136","name":"William Pranata","color":"#059669","text":"#ffffff"},{"id":"g_1795858498478_137","name":"Willy Marcelius","color":"#d97706","text":"#ffffff"},{"id":"g_1795858498478_138","name":"Yehezkiel Deardo Sihotang","color":"#7c3aed","text":"#ffffff"},{"id":"g_1795858498478_139","name":"Yesica Ingrita Manik","color":"#db2777","text":"#ffffff"},{"id":"g_1795858498478_140","name":"Yosua Dwi Pradipto","color":"#0891b2","text":"#ffffff"},{"id":"g_1795858498478_141","name":"Zefanya Enika Isadora Prihyatagung","color":"#dc2626","text":"#ffffff"},{"id":"g_1795858498478_142","name":"Zeldano Shan Oeffie","color":"#4f46e5","text":"#ffffff"}],"seatData":{"A1":"g_1795858498478_0","A2":"g_1795858498478_0","A4":"g_1795858498478_0","A5":"g_1795858498478_0","A3":"g_1795858498478_0","A6":"g_1795858498478_123","A7":"g_1795858498478_123","A8":"g_1795858498478_123","A9":"g_1795858498478_123","A10":"g_1795858498478_123","A11":"g_1795858498478_123","A12":"g_1795858498478_123","B12":"g_1795858498478_123","B11":"g_1795858498478_123","B10":"g_1795858498478_123","B9":"g_1795858498478_123","B8":"g_1795858498478_123","B7":"g_1795858498478_23","B6":"g_1795858498478_23","B5":"g_1795858498478_23","B4":"g_1795858498478_23","B3":"g_1795858498478_23","B2":"g_1795858498478_23","B1":"g_1795858498478_23"},"removedSeats":["I53","I54","I55","I57","I58","I59","J61","J62","J63","J64","J65","J66","I67","I68","I69","I70","I56","I60","I61","I62","I63","I64","I65","I66","J53","J54","J55","J56","J60","J59","J58","J57","K53","K54","K55","K56","K57","K58","L58","L57","L56","L55","L54","L53","K59","K60","K61","K62","K63","K64","K65","K66","K67","K68","K69","K70","L70","L69","L68","L67","L66","L65","L64","L63","L62","L61","L60","L59","J67","J68","J69","J70","G53","F54","F53","E55","E54","E53","D56","D55","D54","D53","C57","C56","C55","C54","C53","B58","B57","B56","B55","B54","B53","A59","A58","A57","A56","A55","A54","A53","G70","F69","F70","E68","E69","E70","D67","D68","D69","D70","C66","C67","C68","C69","C70","B65","B66","B67","B68","B69","B70","A64","A65","A66","A67","A68","A69","A70","L1","L2","L3","L4","L5","L6","L8","L9","L10","L11","L12","L7"],"isLockedParticipantMode":true}</script>
+<!-- MODAL PENGATURAN GITHUB -->
+<div class="modal-backdrop" id="githubModal">
+  <div class="modal-card">
+    <h3 style="margin-top: 0; margin-bottom: 6px;">Pengaturan Auto-Publish GitHub</h3>
+    <p style="font-size: 12px; color: #64748b; margin-top: 0; margin-bottom: 14px;">
+      Data ini disimpan hanya di browser perangkatmu (tidak ikut ter-publish ke peserta).
+    </p>
+    <label>Username GitHub</label>
+    <input type="text" id="ghOwner" placeholder="tabituy">
+    
+    <label>Nama Repository</label>
+    <input type="text" id="ghRepo" placeholder="event-seating">
+    
+    <label>Nama File di Repository</label>
+    <input type="text" id="ghPath" value="index.html">
+
+    <label>GitHub Personal Access Token</label>
+    <input type="password" id="ghToken" placeholder="github_pat_...">
+    
+    <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px;">
+      <button type="button" class="btn btn-outline" onclick="closeGithubModal()">Batal</button>
+      <button type="button" class="btn btn-primary" style="width: auto; margin-bottom: 0;" onclick="saveGithubConfig()">Simpan Pengaturan</button>
+    </div>
+  </div>
+</div>
+
+<script id="saved-state" type="application/json">null</script>
 
 <script>
   const STORAGE_KEY = 'event_seating_autosave_v2';
+  const GH_CONFIG_KEY = 'event_seating_gh_config_v1';
   const COLOR_PALETTE = [
     '#2563eb', '#059669', '#d97706', '#7c3aed', '#db2777',
     '#0891b2', '#dc2626', '#4f46e5', '#65a30d', '#ea580c',
     '#0d9488', '#9333ea', '#e11d48', '#0284c7', '#ca8a04'
   ];
+
+  // Cek apakah URL dibuka dengan ?edit atau dari file lokal
+  const urlParams = new URLSearchParams(window.location.search);
+  const isEditUrl = urlParams.has('edit') || window.location.protocol === 'file:';
 
   let state = {
     title: "Denah Tempat Duduk Acara",
@@ -242,14 +289,12 @@
       { id: 'k2', name: 'Kelompok 2', color: '#059669', text: '#ffffff' }
     ],
     seatData: {},
-    removedSeats: [],
-    isLockedParticipantMode: false
+    removedSeats: []
   };
 
   let activeGroupId = 'k1';
   let highlightedGroupId = '';
   let isStructureMode = false;
-
   let isDragging = false;
   let dragAction = 'assign';
 
@@ -267,14 +312,21 @@
 
   function init() {
     const rawSaved = document.getElementById('saved-state').textContent;
+    let hasPublishedData = false;
+
     if (rawSaved && rawSaved !== 'null') {
-      state = JSON.parse(rawSaved);
-    } else {
+      try {
+        state = JSON.parse(rawSaved);
+        hasPublishedData = true;
+      } catch (e) {}
+    }
+
+    // Jika sedang di mode edit dan belum ada data di HTML, cek localStorage
+    if (isEditUrl && !hasPublishedData) {
       const localData = localStorage.getItem(STORAGE_KEY);
       if (localData) {
         try {
           state = JSON.parse(localData);
-          state.isLockedParticipantMode = false;
         } catch (e) {}
       }
     }
@@ -289,9 +341,12 @@
 
     syncInputsFromState();
 
-    if (state.isLockedParticipantMode) {
+    // Atur mode tampilan berdasarkan URL (?edit atau bukan)
+    if (isEditUrl) {
+      document.body.classList.remove('participant-mode');
+      document.getElementById('modeSubtitle').innerText = 'Mode Panitia: Klik atau drag kursi untuk mengisi kelompok';
+    } else {
       document.body.classList.add('participant-mode');
-      document.getElementById('topActions').style.display = 'none';
       document.getElementById('modeSubtitle').innerText = 'Pilih nama kelompok pada dropdown di bawah untuk mencari lokasi kursimu';
     }
 
@@ -308,12 +363,11 @@
   }
 
   function saveToLocalStorage() {
-    if (!state.isLockedParticipantMode) {
+    if (isEditUrl) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     }
   }
 
-  // Helper mengurutkan nomor kursi secara natural (misal A2 sebelum A10)
   function sortSeatsNatural(seats) {
     return seats.sort((a, b) => {
       const rowA = a.replace(/[0-9]/g, '');
@@ -340,41 +394,6 @@
     }
   }
 
-  function loadFromExportedHTML(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = function(e) {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(e.target.result, 'text/html');
-      const savedScript = doc.querySelector('#saved-state');
-
-      if (!savedScript || !savedScript.textContent || savedScript.textContent === 'null') {
-        alert('File HTML ini tidak memiliki data denah yang tersimpan.');
-        return;
-      }
-
-      try {
-        const loadedState = JSON.parse(savedScript.textContent);
-        loadedState.isLockedParticipantMode = false;
-        if (!Array.isArray(loadedState.removedSeats)) loadedState.removedSeats = [];
-        state = loadedState;
-        activeGroupId = state.groups.length > 0 ? state.groups[0].id : '';
-        highlightedGroupId = '';
-        
-        syncInputsFromState();
-        saveToLocalStorage();
-        renderAll();
-        alert('Berhasil memuat denah lama! Silakan lanjutkan revisi.');
-      } catch (err) {
-        alert('Gagal membaca data dari file HTML tersebut.');
-      }
-      event.target.value = '';
-    };
-    reader.readAsText(file);
-  }
-
   function updateTitle() {
     state.title = document.getElementById('eventTitleInput').value || "Denah Tempat Duduk Acara";
     document.getElementById('eventTitleDisplay').innerText = state.title;
@@ -385,17 +404,28 @@
     return str.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n) && n > 0);
   }
 
-  function resetAndGenerate() {
-    if (Object.keys(state.seatData).length > 0 || state.removedSeats.length > 0) {
-      if (!confirm('Mengubah ukuran baris/kolom akan mereset bentuk dan isi kursi saat ini. Lanjutkan?')) return;
-    }
-    state.rows = parseInt(document.getElementById('rows').value) || 8;
-    state.cols = parseInt(document.getElementById('cols').value) || 14;
+  function updateLayoutWithoutReset() {
+    const newRows = Math.min(Math.max(parseInt(document.getElementById('rows').value) || 8, 1), 35);
+    const newCols = Math.min(Math.max(parseInt(document.getElementById('cols').value) || 14, 1), 60);
+
+    state.rows = newRows;
+    state.cols = newCols;
     state.colAisles = parseNumberList(document.getElementById('colAisles').value);
     state.rowAisles = parseNumberList(document.getElementById('rowAisles').value);
-    state.seatData = {};
-    state.removedSeats = [];
-    highlightedGroupId = '';
+
+    const validSeatIds = new Set();
+    for (let r = 0; r < newRows; r++) {
+      const rowLetter = String.fromCharCode(65 + r);
+      for (let c = 1; c <= newCols; c++) {
+        validSeatIds.add(`${rowLetter}${c}`);
+      }
+    }
+
+    Object.keys(state.seatData).forEach(seatId => {
+      if (!validSeatIds.has(seatId)) delete state.seatData[seatId];
+    });
+    state.removedSeats = state.removedSeats.filter(seatId => validSeatIds.has(seatId));
+
     saveToLocalStorage();
     renderAll();
   }
@@ -469,6 +499,16 @@
 
     activeGroupId = state.groups.length > 0 ? state.groups[0].id : '';
     if (highlightedGroupId === groupId) highlightedGroupId = '';
+    saveToLocalStorage();
+    renderAll();
+  }
+
+  function clearSeatsOnly() {
+    if (Object.keys(state.seatData).length === 0) return;
+    if (!confirm('Kosongkan semua warna kursi (daftar kelompok dan bentuk denah tetap disimpan)?')) return;
+
+    state.seatData = {};
+    highlightedGroupId = '';
     saveToLocalStorage();
     renderAll();
   }
@@ -700,13 +740,17 @@
   }
 
   function toggleMode() {
-    const isParticipant = document.body.classList.toggle('participant-mode');
+    const sidebar = document.querySelector('.sidebar');
     const btn = document.getElementById('toggleModeBtn');
     const sub = document.getElementById('modeSubtitle');
-    if (isParticipant) {
+    const isPreviewing = sidebar.style.display === 'none';
+
+    if (!isPreviewing) {
+      sidebar.style.display = 'none';
       btn.innerText = 'Kembali ke Mode Panitia';
       sub.innerText = 'Preview Mode Peserta: Pilih nama kelompok di dropdown untuk mencari kursi';
     } else {
+      sidebar.style.display = 'block';
       btn.innerText = 'Preview Mode Peserta';
       sub.innerText = isStructureMode
         ? 'Mode Edit Bentuk: Klik atau drag kursi untuk MENGHAPUS / MEMUNCULKAN slot kursi'
@@ -719,47 +763,28 @@
   // FUNGSI DOWNLOAD EXCEL (.xlsx)
   function exportExcel() {
     if (typeof XLSX === 'undefined') {
-      alert('Library Excel belum termuat. Pastikan koneksi internet aktif saat membuka halaman ini.');
+      alert('Library Excel belum termuat. Pastikan koneksi internet aktif.');
       return;
     }
 
-    // Sheet 1: Rekap Per Kelompok
-    const summaryRows = [
-      ['No', 'Nama Kelompok', 'Jumlah Kursi', 'Daftar Nomor Kursi']
-    ];
-
+    const summaryRows = [['No', 'Nama Kelompok', 'Jumlah Kursi', 'Daftar Nomor Kursi']];
     state.groups.forEach((grp, idx) => {
       const seats = sortSeatsNatural(
         Object.keys(state.seatData).filter(seatId => state.seatData[seatId] === grp.id)
       );
-      summaryRows.push([
-        idx + 1,
-        grp.name,
-        seats.length,
-        seats.length > 0 ? seats.join(', ') : '-'
-      ]);
+      summaryRows.push([idx + 1, grp.name, seats.length, seats.length > 0 ? seats.join(', ') : '-']);
     });
 
-    // Sheet 2: Detail Per Kursi (Terurut berdasarkan nomor kursi)
-    const detailRows = [
-      ['Nomor Kursi', 'Baris', 'Kolom', 'Nama Kelompok']
-    ];
-
+    const detailRows = [['Nomor Kursi', 'Baris', 'Kolom', 'Nama Kelompok']];
     const allAssignedSeats = sortSeatsNatural(Object.keys(state.seatData));
     allAssignedSeats.forEach(seatId => {
       const grp = state.groups.find(g => g.id === state.seatData[seatId]);
       const rowLetter = seatId.replace(/[0-9]/g, '');
       const colNumber = parseInt(seatId.replace(/[^0-9]/g, ''));
-      detailRows.push([
-        seatId,
-        rowLetter,
-        colNumber,
-        grp ? grp.name : '-'
-      ]);
+      detailRows.push([seatId, rowLetter, colNumber, grp ? grp.name : '-']);
     });
 
     const wb = XLSX.utils.book_new();
-    
     const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
     wsSummary['!cols'] = [{ wch: 5 }, { wch: 28 }, { wch: 15 }, { wch: 45 }];
     XLSX.utils.book_append_sheet(wb, wsSummary, 'Rekap Per Kelompok');
@@ -769,50 +794,145 @@
     XLSX.utils.book_append_sheet(wb, wsDetail, 'Detail Per Kursi');
 
     const safeTitle = (state.title || 'denah-tempat-duduk')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '');
-
+      .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     XLSX.writeFile(wb, `rekap-kursi-${safeTitle}.xlsx`);
   }
 
-  // FUNGSI DOWNLOAD HTML FIX UNTUK PESERTA
-  function exportFixedHTML() {
+  // PENGATURAN & AUTO-PUBLISH KE GITHUB
+  function getGithubConfig() {
     try {
-      const exportState = { ...state, isLockedParticipantMode: true };
+      const saved = JSON.parse(localStorage.getItem(GH_CONFIG_KEY));
+      if (saved) return saved;
+    } catch (e) {}
+
+    // Otomatis deteksi username & nama repo jika dibuka dari *.github.io
+    let autoOwner = '';
+    let autoRepo = '';
+    if (window.location.hostname.endsWith('.github.io')) {
+      autoOwner = window.location.hostname.split('.')[0];
+      const parts = window.location.pathname.split('/').filter(Boolean);
+      if (parts.length > 0) autoRepo = parts[0];
+    }
+    return { owner: autoOwner, repo: autoRepo, path: 'index.html', token: '' };
+  }
+
+  function openGithubModal() {
+    const cfg = getGithubConfig();
+    document.getElementById('ghOwner').value = cfg.owner || '';
+    document.getElementById('ghRepo').value = cfg.repo || '';
+    document.getElementById('ghPath').value = cfg.path || 'index.html';
+    document.getElementById('ghToken').value = cfg.token || '';
+    document.getElementById('githubModal').classList.add('open');
+  }
+
+  function closeGithubModal() {
+    document.getElementById('githubModal').classList.remove('open');
+  }
+
+  function saveGithubConfig() {
+    const cfg = {
+      owner: document.getElementById('ghOwner').value.trim(),
+      repo: document.getElementById('ghRepo').value.trim(),
+      path: document.getElementById('ghPath').value.trim() || 'index.html',
+      token: document.getElementById('ghToken').value.trim()
+    };
+    if (!cfg.owner || !cfg.repo || !cfg.token) {
+      alert('Username, Nama Repository, dan Token wajib diisi!');
+      return;
+    }
+    localStorage.setItem(GH_CONFIG_KEY, JSON.stringify(cfg));
+    closeGithubModal();
+    alert('Pengaturan GitHub tersimpan di browser ini!');
+  }
+
+  function utf8ToBase64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let binString = '';
+    bytes.forEach((b) => { binString += String.fromCharCode(b); });
+    return btoa(binString);
+  }
+
+  async function publishToGitHub() {
+    const cfg = getGithubConfig();
+    if (!cfg.owner || !cfg.repo || !cfg.token) {
+      openGithubModal();
+      return;
+    }
+
+    const btn = document.getElementById('publishGithubBtn');
+    const originalText = btn.innerText;
+    btn.disabled = true;
+    btn.innerText = '⏳ Menyimpan ke GitHub...';
+
+    try {
+      // Siapkan HTML bersih dengan state terbaru tertanam di #saved-state
       const docClone = document.documentElement.cloneNode(true);
-      
       const bodyClone = docClone.querySelector('body');
       if (bodyClone) {
         bodyClone.classList.remove('structure-mode');
         bodyClone.classList.add('participant-mode');
       }
+      const sidebarClone = docClone.querySelector('.sidebar');
+      if (sidebarClone) sidebarClone.style.display = '';
 
       const gridClone = docClone.querySelector('#seatGrid');
       if (gridClone) gridClone.innerHTML = '';
-      
+
+      const modalClone = docClone.querySelector('#githubModal');
+      if (modalClone) modalClone.classList.remove('open');
+
       const stateScript = docClone.querySelector('#saved-state');
       if (stateScript) {
-        stateScript.textContent = JSON.stringify(exportState).replace(/</g, '\\u003c');
+        stateScript.textContent = JSON.stringify(state).replace(/</g, '\\u003c');
       }
 
-      const htmlContent = "<!DOCTYPE html>\n" + docClone.outerHTML;
-      const dataUrl = 'data:text/html;charset=utf-8,' + encodeURIComponent(htmlContent);
-      
-      const a = document.createElement('a');
-      a.style.display = 'none';
-      a.href = dataUrl;
-      a.download = 'denah-kursi-peserta.html';
-      
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
+      const finalHtml = "<!DOCTYPE html>\n" + docClone.outerHTML;
+      const apiUrl = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${cfg.path}`;
+      const headers = {
+        'Authorization': `Bearer ${cfg.token}`,
+        'Accept': 'application/vnd.github+json',
+        'Content-Type': 'application/json'
+      };
+
+      // 1. Ambil SHA file yang sedang aktif di GitHub (jika sudah ada)
+      let currentSha = null;
+      const getRes = await fetch(apiUrl, { headers });
+      if (getRes.ok) {
+        const fileInfo = await getRes.json();
+        currentSha = fileInfo.sha;
+      } else if (getRes.status !== 404) {
+        const errData = await getRes.json();
+        throw new Error(errData.message || 'Gagal mengakses repository GitHub');
+      }
+
+      // 2. Push/update file index.html langsung ke GitHub
+      const payload = {
+        message: `Update denah kursi (${new Date().toLocaleString('id-ID')})`,
+        content: utf8ToBase64(finalHtml)
+      };
+      if (currentSha) payload.sha = currentSha;
+
+      const putRes = await fetch(apiUrl, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify(payload)
+      });
+
+      if (!putRes.ok) {
+        const errData = await putRes.json();
+        throw new Error(errData.message || 'Gagal menyimpan file ke GitHub');
+      }
+
+      alert('✅ Berhasil! Denah sudah ter-publish ke GitHub.\nTunggu ±1 menit lalu refresh halaman peserta.');
     } catch (err) {
-      alert('Gagal mengunduh file: ' + err.message);
+      alert('❌ Gagal publish ke GitHub: ' + err.message + '\n\nPastikan Token memiliki izin "Contents: Read and write" untuk repository tersebut.');
+    } finally {
+      btn.disabled = false;
+      btn.innerText = originalText;
     }
   }
 
   init();
 </script>
-
-</body></html>
+</body>
+</html>
