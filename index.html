@@ -932,6 +932,95 @@
     }
   }
 
+  async function publishToGitHub() {
+    const cfg = getGithubConfig();
+    if (!cfg.owner || !cfg.repo || !cfg.token) {
+      openGithubModal();
+      return;
+    }
+
+    const btn = document.getElementById('publishGithubBtn');
+    const originalText = btn.innerText;
+    btn.disabled = true;
+    btn.innerText = '⏳ Menyimpan ke GitHub...';
+
+    // Tambahkan batas waktu 15 detik agar tombol tidak nyangkut selamanya
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+    try {
+      const docClone = document.documentElement.cloneNode(true);
+      const bodyClone = docClone.querySelector('body');
+      if (bodyClone) {
+        bodyClone.classList.remove('structure-mode');
+        bodyClone.classList.add('participant-mode');
+      }
+      const sidebarClone = docClone.querySelector('.sidebar');
+      if (sidebarClone) sidebarClone.style.display = '';
+
+      const gridClone = docClone.querySelector('#seatGrid');
+      if (gridClone) gridClone.innerHTML = '';
+
+      const modalClone = docClone.querySelector('#githubModal');
+      if (modalClone) modalClone.classList.remove('open');
+
+      const stateScript = docClone.querySelector('#saved-state');
+      if (stateScript) {
+        stateScript.textContent = JSON.stringify(state).replace(/</g, '\\u003c');
+      }
+
+      const finalHtml = "<!DOCTYPE html>\n" + docClone.outerHTML;
+      const apiUrl = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${cfg.path}`;
+      const headers = {
+        'Authorization': `token ${cfg.token}`,
+        'Accept': 'application/vnd.github+json',
+        'Content-Type': 'application/json'
+      };
+
+      // 1. Ambil SHA file saat ini
+      let currentSha = null;
+      const getRes = await fetch(apiUrl, { headers, signal: controller.signal, cache: 'no-store' });
+      if (getRes.ok) {
+        const fileInfo = await getRes.json();
+        currentSha = fileInfo.sha;
+      } else if (getRes.status !== 404) {
+        const errData = await getRes.json();
+        throw new Error(errData.message || 'Gagal mengakses repository GitHub');
+      }
+
+      // 2. Push/update file index.html
+      const payload = {
+        message: `Update denah kursi (${new Date().toLocaleString('id-ID')})`,
+        content: utf8ToBase64(finalHtml)
+      };
+      if (currentSha) payload.sha = currentSha;
+
+      const putRes = await fetch(apiUrl, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+
+      if (!putRes.ok) {
+        const errData = await putRes.json();
+        throw new Error(errData.message || 'Gagal menyimpan file ke GitHub');
+      }
+
+      alert('✅ Berhasil! Denah sudah ter-publish ke GitHub.\nTunggu ±1 menit lalu refresh halaman peserta.');
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        alert('❌ Waktu habis (15 detik). Cek koneksi internet atau pastikan menggunakan Classic Token (ghp_...) dengan centang "repo".');
+      } else {
+        alert('❌ Gagal publish ke GitHub: ' + err.message);
+      }
+    } finally {
+      clearTimeout(timeoutId);
+      btn.disabled = false;
+      btn.innerText = originalText;
+    }
+  }
+  
   init();
 </script>
 
