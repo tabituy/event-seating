@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Denah Tempat Duduk Acara</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root { --bg: #f8fafc; --card: #ffffff; --border: #cbd5e1; --primary: #2563eb; --danger: #dc2626; }
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 20px; background: var(--bg); color: #0f172a; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; background: var(--card); padding: 14px 20px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
+    .layout { display: flex; gap: 20px; align-items: flex-start; }
+    .sidebar { width: 320px; background: var(--card); padding: 20px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); flex-shrink: 0; }
+    
+    /* Area Utama Center-Aligned */
+    .main {
+      flex: 1; background: var(--card); padding: 28px 24px; border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06); overflow-x: auto;
+      display: flex; flex-direction: column; align-items: center;
+    }
+
+    /* Dropdown Filter Kelompok */
+    .filter-bar {
+      display: flex; align-items: center; justify-content: center; gap: 12px;
+      margin-bottom: 24px; flex-wrap: wrap; width: 100%;
+      background: #f1f5f9; padding: 12px 16px; border-radius: 10px; box-sizing: border-box;
+    }
+    .filter-bar label { margin: 0; font-size: 13px; font-weight: 700; color: #1e293b; }
+    .group-dropdown {
+      padding: 9px 14px; border-radius: 8px; border: 2px solid var(--primary);
+      font-size: 14px; font-weight: 600; background: white; color: #0f172a;
+      min-width: 240px; cursor: pointer;
+    }
+    .group-badge {
+      padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 700;
+      display: none;
+    }
+    
+    /* Pembungkus Panggung & Denah */
+    .stage-and-grid { display: inline-flex; flex-direction: column; align-items: center; margin: 0 auto; }
+    .stage {
+      width: 100%; box-sizing: border-box;
+      background: #1e293b; color: white; padding: 12px 20px; border-radius: 8px;
+      margin-bottom: 28px; font-weight: 700; letter-spacing: 1.5px; text-align: center;
+      box-shadow: 0 4px 10px rgba(30, 41, 59, 0.15);
+    }
+
+    .grid { display: grid; gap: 6px; justify-content: center; align-items: center; user-select: none; -webkit-user-select: none; }
+    
+    /* Kursi & Lorong */
+    .seat {
+      width: 38px; height: 38px; border-radius: 7px; border: 2px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700; cursor: pointer;
+      user-select: none; -webkit-user-select: none; -webkit-user-drag: none;
+      background: #fff; transition: transform 0.1s, opacity 0.2s, box-shadow 0.2s;
+    }
+    .seat:hover { transform: scale(1.08); }
+
+    /* Kursi yang Dihapus (Slot Kosong Asimetris) */
+    .seat.removed {
+      background: transparent !important;
+      border: 1px dashed #cbd5e1 !important;
+      color: transparent !important;
+      box-shadow: none !important;
+      opacity: 0.45;
+    }
+    body:not(.structure-mode) .seat.removed,
+    body.participant-mode .seat.removed {
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .aisle-col {
+      width: 28px; height: 38px; display: flex; align-items: center; justify-content: center;
+      color: #94a3b8; font-size: 8px; font-weight: 700; background: #f1f5f9; border-radius: 4px;
+      user-select: none;
+    }
+    .aisle-row {
+      height: 22px; display: flex; align-items: center; justify-content: center;
+      color: #94a3b8; font-size: 10px; font-weight: 700; letter-spacing: 2px;
+      background: #f1f5f9; border-radius: 4px; grid-column: 1 / -1;
+      user-select: none;
+    }
+    
+    /* Mode Peserta Highlight */
+    body.participant-mode .sidebar { display: none; }
+    body.participant-mode .seat { cursor: default; }
+    body.participant-mode .seat:hover { transform: none; }
+    .seat.dimmed { opacity: 0.2; }
+    .seat.highlighted { transform: scale(1.12); box-shadow: 0 0 0 3px #f59e0b; z-index: 2; }
+
+    /* Form & Tombol Sidebar */
+    label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #334155; }
+    .hint { font-size: 11px; color: #64748b; margin-top: -8px; margin-bottom: 12px; display: block; }
+    input[type="text"], input[type="number"], input[type="file"], select.sidebar-select {
+      width: 100%; padding: 8px 10px; margin-bottom: 12px; box-sizing: border-box;
+      border-radius: 6px; border: 1px solid var(--border); font-size: 13px; background: #fff;
+    }
+    select.sidebar-select {
+      font-weight: 600; border: 2px solid var(--primary); cursor: pointer; margin-bottom: 8px;
+    }
+    .active-group-info {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px; border-radius: 6px; font-size: 12px; font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .btn { padding: 9px 14px; border-radius: 6px; border: none; font-weight: 600; cursor: pointer; font-size: 13px; transition: 0.15s; }
+    .btn-primary { background: var(--primary); color: white; width: 100%; margin-bottom: 8px; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-success { background: #059669; color: white; }
+    .btn-success:hover { background: #047857; }
+    .btn-excel { background: #15803d; color: white; }
+    .btn-excel:hover { background: #166534; }
+    .btn-warning { background: #f59e0b; color: #ffffff; width: 100%; margin-bottom: 8px; }
+    .btn-warning.active-tool { background: #b45309; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.35); }
+    .btn-danger-outline {
+      background: #fef2f2; color: var(--danger); border: 1px solid #fecaca;
+      width: 100%; margin-top: 6px;
+    }
+    .btn-danger-outline:hover { background: #fee2e2; }
+    .btn-outline { background: #f1f5f9; color: #0f172a; border: 1px solid var(--border); }
+    .btn-outline:hover { background: #e2e8f0; }
+    .btn-danger-sm {
+      background: rgba(255,255,255,0.2); color: inherit; border: 1px solid rgba(255,255,255,0.4);
+      padding: 3px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; font-weight: 600;
+    }
+    .btn-danger-sm:hover { background: rgba(255,255,255,0.35); }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <div>
+    <strong style="font-size: 16px;" id="eventTitleDisplay">Denah Tempat Duduk Acara</strong>
+    <div style="font-size: 12px; color: #64748b;" id="modeSubtitle">Mode Panitia: Klik atau drag kursi untuk mengisi kelompok</div>
+  </div>
+  <div style="display: flex; gap: 8px; flex-wrap: wrap;" id="topActions">
+    <input type="file" id="loadHtmlInput" accept=".html" style="display: none;" onchange="loadFromExportedHTML(event)">
+    <button class="btn btn-outline" onclick="document.getElementById('loadHtmlInput').click()">📂 Load / Revisi File Fix</button>
+    <button class="btn btn-outline" id="toggleModeBtn" onclick="toggleMode()">Preview Mode Peserta</button>
+    <button class="btn btn-excel" onclick="exportExcel()">📊 Download Excel (.xlsx)</button>
+    <button class="btn btn-success" id="exportHtmlBtn" onclick="exportFixedHTML()">🌐 Download HTML Fix</button>
+  </div>
+</div>
+
+<div class="layout">
+  <!-- SIDEBAR PANITIA -->
+  <div class="sidebar">
+    <h4 style="margin-top: 0;">1. Pengaturan Layout & Lorong</h4>
+    <label>Nama Acara</label>
+    <input type="text" id="eventTitleInput" value="Denah Tempat Duduk Acara" oninput="updateTitle()">
+    
+    <div style="display: flex; gap: 8px;">
+      <div style="flex: 1;">
+        <label>Jumlah Baris</label>
+        <input type="number" id="rows" value="8" min="1" max="35">
+      </div>
+      <div style="flex: 1;">
+        <label>Kolom Kursi</label>
+        <input type="number" id="cols" value="14" min="1" max="100">
+      </div>
+    </div>
+    
+    <label>Lorong Vertikal (Setelah Kolom Ke-)</label>
+    <input type="text" id="colAisles" value="4, 10" placeholder="Contoh: 4, 10">
+    <span class="hint">Pisahkan koma jika lorong lebih dari satu.</span>
+
+    <label>Lorong Horizontal (Setelah Baris Ke-)</label>
+    <input type="text" id="rowAisles" value="" placeholder="Contoh: 4 (opsional)">
+
+    <button class="btn btn-primary" onclick="updateLayoutWithoutReset()">Terapkan Ukuran / Lorong</button>
+    <span class="hint">Menambah baris/kolom/lorong tidak akan mereset kursi yang sudah diisi.</span>
+
+    <!-- TOMBOL EDIT BENTUK DENAH (HAPUS/MUNCULKAN KURSI) -->
+    <button type="button" class="btn btn-warning" id="structureModeBtn" onclick="toggleStructureMode()">
+      Edit Bentuk Denah (Hapus Kursi)
+    </button>
+    <span class="hint" id="structureHint">Aktifkan untuk menghapus/memunculkan slot kursi agar bentuk denah bisa asimetris (tangga/piramida).</span>
+
+    <hr style="margin: 18px 0; border: 0; border-top: 1px solid #e2e8f0;">
+
+    <h4 style="margin-top: 0;">2. Input Daftar Kelompok</h4>
+    <label>Import dari Excel (.xlsx / .xls / .csv)</label>
+    <input type="file" id="excelInput" accept=".xlsx, .xls, .csv" onchange="handleExcelUpload(event)">
+    <span class="hint">Isi kolom pertama Excel dengan daftar nama kelompok.</span>
+
+    <label>Atau Tambah Manual</label>
+    <div style="display: flex; gap: 6px; margin-bottom: 10px;">
+      <input type="text" id="groupName" placeholder="Nama Kelompok" style="margin-bottom: 0;">
+      <input type="color" id="groupColor" value="#3b82f6" style="width: 46px; height: 35px; padding: 2px; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer;">
+    </div>
+    <button class="btn btn-primary" onclick="addGroup()">+ Tambah Kelompok</button>
+
+    <hr style="margin: 18px 0; border: 0; border-top: 1px solid #e2e8f0;">
+
+    <h4 style="margin-top: 0; margin-bottom: 6px;">3. Pilih Kelompok</h4>
+    <span class="hint" style="margin-top: 0;">Pilih kelompok di bawah, lalu klik/drag pada kursi.</span>
+    <select id="activeGroupDropdown" class="sidebar-select" onchange="onActiveGroupChange(this.value)"></select>
+    <div id="activeGroupInfo" class="active-group-info"></div>
+    <button type="button" class="btn btn-danger-outline" onclick="clearSeatsOnly()">Kosongkan Warna Kursi Saja</button>
+    <button type="button" class="btn btn-danger-outline" onclick="clearAllGroups()">Hapus Semua Kelompok & Reset</button>
+  </div>
+
+  <!-- AREA UTAMA DENAH -->
+  <div class="main">
+    <div class="filter-bar">
+      <label for="groupDropdown">Cari Lokasi Kelompok:</label>
+      <select id="groupDropdown" class="group-dropdown" onchange="onDropdownChange(this.value)">
+        <option value="">-- Tampilkan Semua Kelompok --</option>
+      </select>
+      <span id="selectedGroupBadge" class="group-badge"></span>
+    </div>
+
+    <div class="stage-and-grid">
+      <div class="stage">PANGGUNG / LAYAR UTAMA</div>
+      <div id="seatGrid" class="grid"></div>
+    </div>
+
+    <div style="margin-top: 20px; font-size: 12px; color: #64748b; text-align: center;">
+      *Pilih nama kelompok pada dropdown di atas untuk melihat posisi tempat dudukmu.
+    </div>
+  </div>
+</div>
+
+<script id="saved-state" type="application/json">null</script>
+
+<script>
+  const STORAGE_KEY = 'event_seating_autosave_v2';
+  const COLOR_PALETTE = [
+    '#2563eb', '#059669', '#d97706', '#7c3aed', '#db2777',
+    '#0891b2', '#dc2626', '#4f46e5', '#65a30d', '#ea580c',
+    '#0d9488', '#9333ea', '#e11d48', '#0284c7', '#ca8a04'
+  ];
+
+  let state = {
+    title: "Denah Tempat Duduk Acara",
+    rows: 8,
+    cols: 14,
+    colAisles: [4, 10],
+    rowAisles: [],
+    groups: [
+      { id: 'k1', name: 'Kelompok 1', color: '#2563eb', text: '#ffffff' },
+      { id: 'k2', name: 'Kelompok 2', color: '#059669', text: '#ffffff' }
+    ],
+    seatData: {},
+    removedSeats: [],
+    isLockedParticipantMode: false
+  };
+
+  let activeGroupId = 'k1';
+  let highlightedGroupId = '';
+  let isStructureMode = false;
+
+  let isDragging = false;
+  let dragAction = 'assign';
+
+  function stopDragging() {
+    if (isDragging) {
+      isDragging = false;
+      saveToLocalStorage();
+      renderSidebarDropdown();
+      renderDropdown();
+    }
+  }
+
+  window.addEventListener('mouseup', stopDragging);
+  window.addEventListener('touchend', stopDragging);
+
+  function init() {
+    const rawSaved = document.getElementById('saved-state').textContent;
+    if (rawSaved && rawSaved !== 'null') {
+      state = JSON.parse(rawSaved);
+    } else {
+      const localData = localStorage.getItem(STORAGE_KEY);
+      if (localData) {
+        try {
+          state = JSON.parse(localData);
+          state.isLockedParticipantMode = false;
+        } catch (e) {}
+      }
+    }
+
+    if (!Array.isArray(state.removedSeats)) state.removedSeats = [];
+
+    if (state.groups.length > 0 && !state.groups.find(g => g.id === activeGroupId)) {
+      activeGroupId = state.groups[0].id;
+    } else if (state.groups.length === 0) {
+      activeGroupId = '';
+    }
+
+    syncInputsFromState();
+
+    if (state.isLockedParticipantMode) {
+      document.body.classList.add('participant-mode');
+      document.getElementById('topActions').style.display = 'none';
+      document.getElementById('modeSubtitle').innerText = 'Pilih nama kelompok pada dropdown di bawah untuk mencari lokasi kursimu';
+    }
+
+    renderAll();
+  }
+
+  function syncInputsFromState() {
+    document.getElementById('eventTitleInput').value = state.title;
+    document.getElementById('eventTitleDisplay').innerText = state.title;
+    document.getElementById('rows').value = state.rows;
+    document.getElementById('cols').value = state.cols;
+    document.getElementById('colAisles').value = (state.colAisles || []).join(', ');
+    document.getElementById('rowAisles').value = (state.rowAisles || []).join(', ');
+  }
+
+  function saveToLocalStorage() {
+    if (!state.isLockedParticipantMode) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+  }
+
+  // Helper mengurutkan nomor kursi secara natural (misal A2 sebelum A10)
+  function sortSeatsNatural(seats) {
+    return seats.sort((a, b) => {
+      const rowA = a.replace(/[0-9]/g, '');
+      const rowB = b.replace(/[0-9]/g, '');
+      if (rowA !== rowB) return rowA.localeCompare(rowB);
+      return parseInt(a.replace(/[^0-9]/g, '')) - parseInt(b.replace(/[^0-9]/g, ''));
+    });
+  }
+
+  function toggleStructureMode() {
+    isStructureMode = !isStructureMode;
+    document.body.classList.toggle('structure-mode', isStructureMode);
+    const btn = document.getElementById('structureModeBtn');
+    const sub = document.getElementById('modeSubtitle');
+
+    if (isStructureMode) {
+      btn.classList.add('active-tool');
+      btn.innerText = 'Selesai Mengedit';
+      sub.innerText = 'Mode Edit Bentuk: Klik atau drag kursi untuk MENGHAPUS / MEMUNCULKAN slot kursi';
+    } else {
+      btn.classList.remove('active-tool');
+      btn.innerText = 'Edit Bentuk Denah (Hapus Kursi)';
+      sub.innerText = 'Mode Panitia: Klik atau drag kursi untuk mengisi kelompok';
+    }
+  }
+
+  function loadFromExportedHTML(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(e.target.result, 'text/html');
+      const savedScript = doc.querySelector('#saved-state');
+
+      if (!savedScript || !savedScript.textContent || savedScript.textContent === 'null') {
+        alert('File HTML ini tidak memiliki data denah yang tersimpan.');
+        return;
+      }
+
+      try {
+        const loadedState = JSON.parse(savedScript.textContent);
+        loadedState.isLockedParticipantMode = false;
+        if (!Array.isArray(loadedState.removedSeats)) loadedState.removedSeats = [];
+        state = loadedState;
+        activeGroupId = state.groups.length > 0 ? state.groups[0].id : '';
+        highlightedGroupId = '';
+        
+        syncInputsFromState();
+        saveToLocalStorage();
+        renderAll();
+        alert('Berhasil memuat denah lama! Silakan lanjutkan revisi.');
+      } catch (err) {
+        alert('Gagal membaca data dari file HTML tersebut.');
+      }
+      event.target.value = '';
+    };
+    reader.readAsText(file);
+  }
+
+  function updateTitle() {
+    state.title = document.getElementById('eventTitleInput').value || "Denah Tempat Duduk Acara";
+    document.getElementById('eventTitleDisplay').innerText = state.title;
+    saveToLocalStorage();
+  }
+
+  function parseNumberList(str) {
+    return str.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n) && n > 0);
+  }
+
+  // Update ukuran baris, kolom, atau lorong TANPA menghapus kursi yang sudah diisi
+  function updateLayoutWithoutReset() {
+    const newRows = Math.min(Math.max(parseInt(document.getElementById('rows').value) || 8, 1), 35);
+    const newCols = Math.min(Math.max(parseInt(document.getElementById('cols').value) || 14, 1), 60);
+
+    state.rows = newRows;
+    state.cols = newCols;
+    state.colAisles = parseNumberList(document.getElementById('colAisles').value);
+    state.rowAisles = parseNumberList(document.getElementById('rowAisles').value);
+
+    // Kumpulkan ID kursi yang masih berada di dalam rentang baris & kolom baru
+    const validSeatIds = new Set();
+    for (let r = 0; r < newRows; r++) {
+      const rowLetter = String.fromCharCode(65 + r);
+      for (let c = 1; c <= newCols; c++) {
+        validSeatIds.add(`${rowLetter}${c}`);
+      }
+    }
+
+    // Hapus data hanya jika baris/kolom dikurangi sehingga kursi keluar dari grid
+    Object.keys(state.seatData).forEach(seatId => {
+      if (!validSeatIds.has(seatId)) delete state.seatData[seatId];
+    });
+    state.removedSeats = state.removedSeats.filter(seatId => validSeatIds.has(seatId));
+
+    saveToLocalStorage();
+    renderAll();
+  }
+
+  function handleExcelUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      const data = new Uint8Array(e.target.result);
+      const workbook = XLSX.read(data, { type: 'array' });
+      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
+
+      let newGroups = [];
+      rows.forEach((row, index) => {
+        if (!row || row.length === 0) return;
+        const cellVal = String(row[0]).trim();
+        if (!cellVal) return;
+        if (index === 0 && /^(nama\s*kelompok|kelompok|group|nama)$/i.test(cellVal)) return;
+
+        const color = COLOR_PALETTE[newGroups.length % COLOR_PALETTE.length];
+        newGroups.push({
+          id: 'g_' + Date.now() + '_' + index,
+          name: cellVal,
+          color: color,
+          text: '#ffffff'
+        });
+      });
+
+      if (newGroups.length === 0) {
+        alert('Tidak ada data kelompok yang terbaca di kolom pertama Excel.');
+        return;
+      }
+
+      if (confirm(`Ditemukan ${newGroups.length} kelompok dari Excel. Ganti daftar kelompok saat ini?`)) {
+        state.groups = newGroups;
+        state.seatData = {};
+        activeGroupId = newGroups[0].id;
+        highlightedGroupId = '';
+        saveToLocalStorage();
+        renderAll();
+      }
+      event.target.value = '';
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function addGroup() {
+    const name = document.getElementById('groupName').value.trim();
+    const color = document.getElementById('groupColor').value;
+    if (!name) return alert('Isi nama kelompok dulu!');
+    const id = 'g_' + Date.now();
+    state.groups.push({ id, name, color, text: '#ffffff' });
+    activeGroupId = id;
+    document.getElementById('groupName').value = '';
+    saveToLocalStorage();
+    renderAll();
+  }
+
+  function deleteGroup(groupId) {
+    const grp = state.groups.find(g => g.id === groupId);
+    if (!grp) return;
+    if (!confirm(`Hapus "${grp.name}" dan kosongkan semua kursinya?`)) return;
+
+    state.groups = state.groups.filter(g => g.id !== groupId);
+    Object.keys(state.seatData).forEach(seatId => {
+      if (state.seatData[seatId] === groupId) delete state.seatData[seatId];
+    });
+
+    activeGroupId = state.groups.length > 0 ? state.groups[0].id : '';
+    if (highlightedGroupId === groupId) highlightedGroupId = '';
+    saveToLocalStorage();
+    renderAll();
+  }
+
+  function clearSeatsOnly() {
+    if (Object.keys(state.seatData).length === 0) return;
+    if (!confirm('Kosongkan semua warna kursi (daftar kelompok dan bentuk denah tetap disimpan)?')) return;
+
+    state.seatData = {};
+    highlightedGroupId = '';
+    saveToLocalStorage();
+    renderAll();
+  }
+
+  function clearAllGroups() {
+    if (state.groups.length === 0 && Object.keys(state.seatData).length === 0 && state.removedSeats.length === 0) return;
+    if (!confirm('Hapus SEMUA kelompok, kembalikan semua kursi, dan bersihkan memori tersimpan?')) return;
+
+    state.groups = [];
+    state.seatData = {};
+    state.removedSeats = [];
+    activeGroupId = '';
+    highlightedGroupId = '';
+    localStorage.removeItem(STORAGE_KEY);
+    renderAll();
+  }
+
+  function renderAll() {
+    renderSidebarDropdown();
+    renderDropdown();
+    renderGrid();
+  }
+
+  function renderSidebarDropdown() {
+    const select = document.getElementById('activeGroupDropdown');
+    const infoBox = document.getElementById('activeGroupInfo');
+    select.innerHTML = '';
+
+    if (state.groups.length === 0) {
+      select.innerHTML = '<option value="">(Belum ada kelompok)</option>';
+      infoBox.style.display = 'none';
+      return;
+    }
+
+    state.groups.forEach(g => {
+      const count = Object.values(state.seatData).filter(val => val === g.id).length;
+      const opt = document.createElement('option');
+      opt.value = g.id;
+      opt.textContent = `${g.name} (${count} kursi)`;
+      if (activeGroupId === g.id) opt.selected = true;
+      select.appendChild(opt);
+    });
+
+    const activeGrp = state.groups.find(g => g.id === activeGroupId);
+    if (activeGrp) {
+      const count = Object.values(state.seatData).filter(val => val === activeGrp.id).length;
+      infoBox.style.display = 'flex';
+      infoBox.style.backgroundColor = activeGrp.color;
+      infoBox.style.color = activeGrp.text;
+      infoBox.innerHTML = `
+        <span>${count} kursi terpilih</span>
+        <button type="button" class="btn-danger-sm" onclick="deleteGroup('${activeGrp.id}')">Hapus</button>
+      `;
+    } else {
+      infoBox.style.display = 'none';
+    }
+  }
+
+  function onActiveGroupChange(groupId) {
+    activeGroupId = groupId;
+    renderSidebarDropdown();
+  }
+
+  function renderDropdown() {
+    const dropdown = document.getElementById('groupDropdown');
+    const badge = document.getElementById('selectedGroupBadge');
+    
+    dropdown.innerHTML = '<option value="">-- Tampilkan Semua Kelompok --</option>';
+    
+    state.groups.forEach(g => {
+      const seats = sortSeatsNatural(Object.keys(state.seatData).filter(seatId => state.seatData[seatId] === g.id));
+      const opt = document.createElement('option');
+      opt.value = g.id;
+      opt.textContent = `${g.name} (${seats.length} kursi)`;
+      if (highlightedGroupId === g.id) opt.selected = true;
+      dropdown.appendChild(opt);
+    });
+
+    if (highlightedGroupId) {
+      const grp = state.groups.find(g => g.id === highlightedGroupId);
+      const seats = sortSeatsNatural(Object.keys(state.seatData).filter(seatId => state.seatData[seatId] === highlightedGroupId));
+      if (grp) {
+        badge.style.display = 'inline-block';
+        badge.style.backgroundColor = grp.color;
+        badge.style.color = grp.text;
+        badge.innerText = seats.length > 0 ? `Kursi: ${seats.join(', ')}` : 'Belum ada kursi';
+      }
+    } else {
+      badge.style.display = 'none';
+    }
+  }
+
+  function onDropdownChange(groupId) {
+    highlightedGroupId = groupId;
+    renderDropdown();
+    renderGrid();
+  }
+
+  function applySeatVisual(seatEl, seatId) {
+    const isRemoved = state.removedSeats.includes(seatId);
+    seatEl.classList.toggle('removed', isRemoved);
+
+    if (isRemoved) {
+      seatEl.style.backgroundColor = '';
+      seatEl.style.color = '';
+      seatEl.style.borderColor = '';
+      seatEl.title = 'Slot kosong (dihapus)';
+      return;
+    }
+
+    const assignedGroupId = state.seatData[seatId];
+    if (assignedGroupId) {
+      const grp = state.groups.find(g => g.id === assignedGroupId);
+      if (grp) {
+        seatEl.style.backgroundColor = grp.color;
+        seatEl.style.color = grp.text;
+        seatEl.style.borderColor = grp.color;
+        seatEl.title = grp.name;
+      }
+    } else {
+      seatEl.style.backgroundColor = '#ffffff';
+      seatEl.style.color = '#0f172a';
+      seatEl.style.borderColor = '#cbd5e1';
+      seatEl.title = '';
+    }
+  }
+
+  function applyDragActionToSeat(seatEl, seatId) {
+    if (dragAction === 'remove-seat') {
+      if (!state.removedSeats.includes(seatId)) state.removedSeats.push(seatId);
+      delete state.seatData[seatId];
+    } else if (dragAction === 'restore-seat') {
+      state.removedSeats = state.removedSeats.filter(id => id !== seatId);
+    } else if (dragAction === 'clear') {
+      if (!state.removedSeats.includes(seatId)) delete state.seatData[seatId];
+    } else if (dragAction === 'assign') {
+      if (!state.removedSeats.includes(seatId)) state.seatData[seatId] = activeGroupId;
+    }
+    applySeatVisual(seatEl, seatId);
+  }
+
+  function renderGrid() {
+    const grid = document.getElementById('seatGrid');
+    grid.innerHTML = '';
+
+    let colTemplates = [];
+    for (let c = 1; c <= state.cols; c++) {
+      colTemplates.push('38px');
+      if (state.colAisles.includes(c) && c < state.cols) {
+        colTemplates.push('28px');
+      }
+    }
+    grid.style.gridTemplateColumns = colTemplates.join(' ');
+
+    for (let r = 0; r < state.rows; r++) {
+      const rowLetter = String.fromCharCode(65 + r);
+      const rowNumber = r + 1;
+
+      for (let c = 1; c <= state.cols; c++) {
+        const seatId = `${rowLetter}${c}`;
+        const seat = document.createElement('div');
+        seat.className = 'seat';
+        seat.innerText = seatId;
+        seat.dataset.seatId = seatId;
+        seat.setAttribute('draggable', 'false');
+
+        applySeatVisual(seat, seatId);
+
+        const assignedGroupId = state.seatData[seatId];
+        if (highlightedGroupId && !state.removedSeats.includes(seatId)) {
+          if (assignedGroupId === highlightedGroupId) {
+            seat.classList.add('highlighted');
+          } else {
+            seat.classList.add('dimmed');
+          }
+        }
+
+        seat.onmousedown = (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          if (document.body.classList.contains('participant-mode')) return;
+
+          isDragging = true;
+
+          if (isStructureMode) {
+            dragAction = state.removedSeats.includes(seatId) ? 'restore-seat' : 'remove-seat';
+          } else {
+            if (!activeGroupId || state.removedSeats.includes(seatId)) {
+              isDragging = false;
+              return;
+            }
+            dragAction = (state.seatData[seatId] === activeGroupId) ? 'clear' : 'assign';
+          }
+          applyDragActionToSeat(seat, seatId);
+        };
+
+        seat.onmouseenter = () => {
+          if (!isDragging) return;
+          if (document.body.classList.contains('participant-mode')) return;
+          applyDragActionToSeat(seat, seatId);
+        };
+
+        seat.ondragstart = (e) => e.preventDefault();
+
+        grid.appendChild(seat);
+
+        if (state.colAisles.includes(c) && c < state.cols) {
+          const aisle = document.createElement('div');
+          aisle.className = 'aisle-col';
+          grid.appendChild(aisle);
+        }
+      }
+
+      if (state.rowAisles.includes(rowNumber) && rowNumber < state.rows) {
+        const rowAisle = document.createElement('div');
+        rowAisle.className = 'aisle-row';
+        grid.appendChild(rowAisle);
+      }
+    }
+
+    grid.ontouchmove = (e) => {
+      if (!isDragging || document.body.classList.contains('participant-mode')) return;
+      const touch = e.touches[0];
+      const target = document.elementFromPoint(touch.clientX, touch.clientY);
+      if (target && target.classList.contains('seat') && target.dataset.seatId) {
+        applyDragActionToSeat(target, target.dataset.seatId);
+      }
+    };
+  }
+
+  function toggleMode() {
+    const isParticipant = document.body.classList.toggle('participant-mode');
+    const btn = document.getElementById('toggleModeBtn');
+    const sub = document.getElementById('modeSubtitle');
+    if (isParticipant) {
+      btn.innerText = 'Kembali ke Mode Panitia';
+      sub.innerText = 'Preview Mode Peserta: Pilih nama kelompok di dropdown untuk mencari kursi';
+    } else {
+      btn.innerText = 'Preview Mode Peserta';
+      sub.innerText = isStructureMode
+        ? 'Mode Edit Bentuk: Klik atau drag kursi untuk MENGHAPUS / MEMUNCULKAN slot kursi'
+        : 'Mode Panitia: Klik atau drag kursi untuk mengisi kelompok';
+      highlightedGroupId = '';
+      renderAll();
+    }
+  }
+
+  // FUNGSI DOWNLOAD EXCEL (.xlsx)
+  function exportExcel() {
+    if (typeof XLSX === 'undefined') {
+      alert('Library Excel belum termuat. Pastikan koneksi internet aktif saat membuka halaman ini.');
+      return;
+    }
+
+    // Sheet 1: Rekap Per Kelompok
+    const summaryRows = [
+      ['No', 'Nama Kelompok', 'Jumlah Kursi', 'Daftar Nomor Kursi']
+    ];
+
+    state.groups.forEach((grp, idx) => {
+      const seats = sortSeatsNatural(
+        Object.keys(state.seatData).filter(seatId => state.seatData[seatId] === grp.id)
+      );
+      summaryRows.push([
+        idx + 1,
+        grp.name,
+        seats.length,
+        seats.length > 0 ? seats.join(', ') : '-'
+      ]);
+    });
+
+    // Sheet 2: Detail Per Kursi (Terurut berdasarkan nomor kursi)
+    const detailRows = [
+      ['Nomor Kursi', 'Baris', 'Kolom', 'Nama Kelompok']
+    ];
+
+    const allAssignedSeats = sortSeatsNatural(Object.keys(state.seatData));
+    allAssignedSeats.forEach(seatId => {
+      const grp = state.groups.find(g => g.id === state.seatData[seatId]);
+      const rowLetter = seatId.replace(/[0-9]/g, '');
+      const colNumber = parseInt(seatId.replace(/[^0-9]/g, ''));
+      detailRows.push([
+        seatId,
+        rowLetter,
+        colNumber,
+        grp ? grp.name : '-'
+      ]);
+    });
+
+    const wb = XLSX.utils.book_new();
+    
+    const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
+    wsSummary['!cols'] = [{ wch: 5 }, { wch: 28 }, { wch: 15 }, { wch: 45 }];
+    XLSX.utils.book_append_sheet(wb, wsSummary, 'Rekap Per Kelompok');
+
+    const wsDetail = XLSX.utils.aoa_to_sheet(detailRows);
+    wsDetail['!cols'] = [{ wch: 14 }, { wch: 8 }, { wch: 8 }, { wch: 28 }];
+    XLSX.utils.book_append_sheet(wb, wsDetail, 'Detail Per Kursi');
+
+    const safeTitle = (state.title || 'denah-tempat-duduk')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+
+    XLSX.writeFile(wb, `rekap-kursi-${safeTitle}.xlsx`);
+  }
+
+  // FUNGSI DOWNLOAD HTML FIX UNTUK PESERTA
+  function exportFixedHTML() {
+    try {
+      const exportState = { ...state, isLockedParticipantMode: true };
+      const docClone = document.documentElement.cloneNode(true);
+      
+      const bodyClone = docClone.querySelector('body');
+      if (bodyClone) {
+        bodyClone.classList.remove('structure-mode');
+        bodyClone.classList.add('participant-mode');
+      }
+
+      const gridClone = docClone.querySelector('#seatGrid');
+      if (gridClone) gridClone.innerHTML = '';
+      
+      const stateScript = docClone.querySelector('#saved-state');
+      if (stateScript) {
+        stateScript.textContent = JSON.stringify(exportState).replace(/</g, '\\u003c');
+      }
+
+      const htmlContent = "<!DOCTYPE html>\n" + docClone.outerHTML;
+      const dataUrl = 'data:text/html;charset=utf-8,' + encodeURIComponent(htmlContent);
+      
+      const a = document.createElement('a');
+      a.style.display = 'none';
+      a.href = dataUrl;
+      a.download = 'denah-kursi-peserta.html';
+      
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch (err) {
+      alert('Gagal mengunduh file: ' + err.message);
+    }
+  }
+
+  init();
+</script>
+</body>
+</html>
