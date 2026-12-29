@@ -1,58 +1,234 @@
 <!DOCTYPE html>
-<html lang="id"><head>
+<html lang="id">
+<head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Denah Tempat Duduk Acara</title>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
   <style>
-    :root { --bg: #f8fafc; --card: #ffffff; --border: #cbd5e1; --primary: #2563eb; --danger: #dc2626; }
-    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 20px; background: var(--bg); color: #0f172a; }
-    .topbar { display: flex; justify-content: space-between; align-items: center; background: var(--card); padding: 14px 20px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
-    .layout { display: flex; gap: 20px; align-items: flex-start; }
-    .sidebar { width: 320px; background: var(--card); padding: 20px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); flex-shrink: 0; }
-    
-    /* Area Utama Center-Aligned */
-    .main {
-      flex: 1; background: var(--card); padding: 28px 24px; border-radius: 10px;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.06); overflow-x: auto;
-      display: flex; flex-direction: column; align-items: center;
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --primary: #2563eb;
+      --danger: #dc2626;
+      --seat-size: 38px;
+      --seat-font: 11px;
+      --aisle-w: 28px;
+      --grid-gap: 6px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: #0f172a;
     }
 
-    /* Dropdown Filter Kelompok */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--card);
+      padding: 14px 20px;
+      border-radius: 10px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .draft-banner {
+      display: none;
+      background: #fef3c7;
+      border: 1px solid #f59e0b;
+      color: #92400e;
+      padding: 10px 16px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .draft-banner.show { display: flex; }
+
+    .unsaved-pill {
+      display: none;
+      background: #fef3c7;
+      color: #b45309;
+      border: 1px solid #fcd34d;
+      padding: 4px 10px;
+      border-radius: 99px;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .unsaved-pill.show { display: inline-flex; align-items: center; gap: 4px; }
+
+    .layout { display: flex; gap: 20px; align-items: flex-start; }
+    .sidebar {
+      width: 320px;
+      background: var(--card);
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 900px) {
+      .layout { flex-direction: column; }
+      .sidebar { width: 100%; }
+    }
+
+    /* Area Utama */
+    .main {
+      flex: 1;
+      width: 100%;
+      background: var(--card);
+      padding: 22px 20px;
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 0;
+    }
+
+    /* Bar Pencarian, Filter & Zoom */
     .filter-bar {
-      display: flex; align-items: center; justify-content: center; gap: 12px;
-      margin-bottom: 24px; flex-wrap: wrap; width: 100%;
-      background: #f1f5f9; padding: 12px 16px; border-radius: 10px; box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+      width: 100%;
+      background: #f1f5f9;
+      padding: 12px 16px;
+      border-radius: 10px;
     }
     .filter-bar label { margin: 0; font-size: 13px; font-weight: 700; color: #1e293b; }
+    .search-input {
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid #94a3b8;
+      font-size: 14px;
+      background: #fff;
+      color: #0f172a;
+      min-width: 210px;
+      margin: 0 !important;
+      width: auto !important;
+    }
+    .search-input:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
     .group-dropdown {
-      padding: 9px 14px; border-radius: 8px; border: 2px solid var(--primary);
-      font-size: 14px; font-weight: 600; background: white; color: #0f172a;
-      min-width: 240px; cursor: pointer;
+      padding: 9px 14px;
+      border-radius: 8px;
+      border: 2px solid var(--primary);
+      font-size: 14px;
+      font-weight: 600;
+      background: white;
+      color: #0f172a;
+      min-width: 240px;
+      max-width: 100%;
+      cursor: pointer;
     }
     .group-badge {
-      padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 700;
       display: none;
     }
-    
+    .zoom-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px 6px;
+    }
+    .zoom-btn {
+      border: none;
+      background: #f1f5f9;
+      color: #0f172a;
+      border-radius: 5px;
+      padding: 4px 9px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .zoom-btn:hover { background: #e2e8f0; }
+    .zoom-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #475569;
+      min-width: 42px;
+      text-align: center;
+    }
+
+    /* Wrapper Scrollable untuk Denah */
+    .grid-scroll-wrap {
+      width: 100%;
+      overflow-x: auto;
+      padding: 8px 4px 16px;
+      text-align: center;
+      scroll-behavior: smooth;
+    }
+
     /* Pembungkus Panggung & Denah */
-    .stage-and-grid { display: inline-flex; flex-direction: column; align-items: center; margin: 0 auto; }
+    .stage-and-grid {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0 auto;
+    }
     .stage {
-      width: 100%; box-sizing: border-box;
-      background: #1e293b; color: white; padding: 12px 20px; border-radius: 8px;
-      margin-bottom: 28px; font-weight: 700; letter-spacing: 1.5px; text-align: center;
+      width: 100%;
+      background: #1e293b;
+      color: white;
+      padding: 12px 20px;
+      border-radius: 8px;
+      margin-bottom: 24px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-align: center;
       box-shadow: 0 4px 10px rgba(30, 41, 59, 0.15);
     }
 
-    .grid { display: grid; gap: 6px; justify-content: center; align-items: center; user-select: none; -webkit-user-select: none; }
-    
+    .grid {
+      display: grid;
+      gap: var(--grid-gap);
+      justify-content: center;
+      align-items: center;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
     /* Kursi & Lorong */
     .seat {
-      width: 38px; height: 38px; border-radius: 7px; border: 2px solid var(--border);
-      display: flex; align-items: center; justify-content: center;
-      font-size: 11px; font-weight: 700; cursor: pointer;
-      user-select: none; -webkit-user-select: none; -webkit-user-drag: none;
-      background: #fff; transition: transform 0.1s, opacity 0.2s, box-shadow 0.2s;
+      width: var(--seat-size);
+      height: var(--seat-size);
+      border-radius: 7px;
+      border: 2px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: var(--seat-font);
+      font-weight: 700;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-user-drag: none;
+      background: #fff;
+      transition: transform 0.1s, opacity 0.2s, box-shadow 0.2s;
+      overflow: hidden;
     }
     .seat:hover { transform: scale(1.08); }
 
@@ -71,41 +247,84 @@
     }
 
     .aisle-col {
-      width: 28px; height: 38px; display: flex; align-items: center; justify-content: center;
-      color: #94a3b8; font-size: 8px; font-weight: 700; background: #f1f5f9; border-radius: 4px;
+      width: var(--aisle-w);
+      height: var(--seat-size);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #94a3b8;
+      font-size: 8px;
+      font-weight: 700;
+      background: #f1f5f9;
+      border-radius: 4px;
       user-select: none;
     }
     .aisle-row {
-      height: 22px; display: flex; align-items: center; justify-content: center;
-      color: #94a3b8; font-size: 10px; font-weight: 700; letter-spacing: 2px;
-      background: #f1f5f9; border-radius: 4px; grid-column: 1 / -1;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #94a3b8;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      background: #f1f5f9;
+      border-radius: 4px;
+      grid-column: 1 / -1;
       user-select: none;
     }
-    
+
     /* Mode Peserta Highlight */
     body.participant-mode .sidebar { display: none; }
     body.participant-mode #topActions { display: none !important; }
+    body.participant-mode .draft-banner { display: none !important; }
     body.participant-mode .seat { cursor: default; }
     body.participant-mode .seat:hover { transform: none; }
     .seat.dimmed { opacity: 0.2; }
-    .seat.highlighted { transform: scale(1.12); box-shadow: 0 0 0 3px #f59e0b; z-index: 2; }
+    .seat.highlighted {
+      transform: scale(1.14);
+      box-shadow: 0 0 0 3px #f59e0b, 0 4px 10px rgba(245, 158, 11, 0.35);
+      z-index: 2;
+    }
 
     /* Form & Tombol Sidebar */
     label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #334155; }
     .hint { font-size: 11px; color: #64748b; margin-top: -8px; margin-bottom: 12px; display: block; }
     input[type="text"], input[type="number"], input[type="password"], input[type="file"], select.sidebar-select {
-      width: 100%; padding: 8px 10px; margin-bottom: 12px; box-sizing: border-box;
-      border-radius: 6px; border: 1px solid var(--border); font-size: 13px; background: #fff;
+      width: 100%;
+      padding: 8px 10px;
+      margin-bottom: 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      font-size: 13px;
+      background: #fff;
     }
     select.sidebar-select {
-      font-weight: 600; border: 2px solid var(--primary); cursor: pointer; margin-bottom: 8px;
+      font-weight: 600;
+      border: 2px solid var(--primary);
+      cursor: pointer;
+      margin-bottom: 8px;
     }
     .active-group-info {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 8px 12px; border-radius: 6px; font-size: 12px; font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
       margin-bottom: 10px;
     }
-    .btn { padding: 9px 14px; border-radius: 6px; border: none; font-weight: 600; cursor: pointer; font-size: 13px; transition: 0.15s; }
+    .btn {
+      padding: 9px 14px;
+      border-radius: 6px;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 13px;
+      transition: 0.15s;
+    }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
     .btn-primary { background: var(--primary); color: white; width: 100%; margin-bottom: 8px; }
     .btn-primary:hover { background: #1d4ed8; }
     .btn-publish { background: #7c3aed; color: white; }
@@ -118,26 +337,45 @@
     .btn-warning { background: #f59e0b; color: #ffffff; width: 100%; margin-bottom: 8px; }
     .btn-warning.active-tool { background: #b45309; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.35); }
     .btn-danger-outline {
-      background: #fef2f2; color: var(--danger); border: 1px solid #fecaca;
-      width: 100%; margin-top: 6px;
+      background: #fef2f2;
+      color: var(--danger);
+      border: 1px solid #fecaca;
+      width: 100%;
+      margin-top: 6px;
     }
     .btn-danger-outline:hover { background: #fee2e2; }
     .btn-outline { background: #f1f5f9; color: #0f172a; border: 1px solid var(--border); }
     .btn-outline:hover { background: #e2e8f0; }
     .btn-danger-sm {
-      background: rgba(255,255,255,0.2); color: inherit; border: 1px solid rgba(255,255,255,0.4);
-      padding: 3px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; font-weight: 600;
+      background: rgba(255,255,255,0.2);
+      color: inherit;
+      border: 1px solid rgba(255,255,255,0.4);
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      cursor: pointer;
+      font-weight: 600;
     }
     .btn-danger-sm:hover { background: rgba(255,255,255,0.35); }
 
     /* Modal Pengaturan GitHub Token */
     .modal-backdrop {
-      display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
-      align-items: center; justify-content: center; z-index: 999; padding: 16px;
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      padding: 16px;
     }
     .modal-backdrop.open { display: flex; }
     .modal-card {
-      background: white; border-radius: 12px; padding: 22px; max-width: 420px; width: 100%;
+      background: white;
+      border-radius: 12px;
+      padding: 22px;
+      max-width: 440px;
+      width: 100%;
       box-shadow: 0 10px 25px rgba(0,0,0,0.2);
     }
   </style>
@@ -146,14 +384,26 @@
 
 <div class="topbar">
   <div>
-    <strong style="font-size: 16px;" id="eventTitleDisplay">Denah Tempat Duduk Acara</strong>
-    <div style="font-size: 12px; color: #64748b;" id="modeSubtitle">Mode Panitia: Klik atau drag kursi untuk mengisi kelompok</div>
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      <strong style="font-size: 16px;" id="eventTitleDisplay">Denah Tempat Duduk Acara</strong>
+      <span class="unsaved-pill" id="unsavedPill">● Belum di-publish</span>
+    </div>
+    <div style="font-size: 12px; color: #64748b;" id="modeSubtitle">Pilih nama pada kolom pencarian atau dropdown di bawah untuk mencari lokasi kursimu</div>
   </div>
   <div style="display: flex; gap: 8px; flex-wrap: wrap;" id="topActions">
     <button class="btn btn-outline" onclick="openGithubModal()">⚙️ Token GitHub</button>
     <button class="btn btn-outline" id="toggleModeBtn" onclick="toggleMode()">Preview Mode Peserta</button>
     <button class="btn btn-excel" onclick="exportExcel()">📊 Download Excel (.xlsx)</button>
-    <button class="btn btn-publish" id="publishGithubBtn" onclick="publishToGitHub()" disabled="">⏳ Menyimpan ke GitHub...</button>
+    <button class="btn btn-publish" id="publishGithubBtn" onclick="publishToGitHub()">🚀 Publish ke GitHub</button>
+  </div>
+</div>
+
+<!-- BANNER PEMULIHAN DRAF LOKAL (Hanya tampil di Mode Panitia) -->
+<div class="draft-banner" id="draftBanner">
+  <span id="draftBannerText">Ditemukan draf edit lokal yang belum sempat di-publish ke GitHub.</span>
+  <div style="display:flex; gap:8px;">
+    <button class="btn btn-sm btn-primary" style="width:auto; margin:0;" onclick="restoreLocalDraft()">Pulihkan Draf</button>
+    <button class="btn btn-sm btn-outline" onclick="discardLocalDraft()">Abaikan</button>
   </div>
 </div>
 
@@ -163,7 +413,7 @@
     <h4 style="margin-top: 0;">1. Pengaturan Layout &amp; Lorong</h4>
     <label>Nama Acara</label>
     <input type="text" id="eventTitleInput" value="Denah Tempat Duduk Acara" oninput="updateTitle()">
-    
+
     <div style="display: flex; gap: 8px;">
       <div style="flex: 1;">
         <label>Jumlah Baris</label>
@@ -174,7 +424,7 @@
         <input type="number" id="cols" value="14" min="1" max="100">
       </div>
     </div>
-    
+
     <label>Lorong Vertikal (Setelah Kolom Ke-)</label>
     <input type="text" id="colAisles" value="4, 10" placeholder="Contoh: 4, 10">
     <span class="hint">Pisahkan koma jika lorong lebih dari satu.</span>
@@ -185,35 +435,31 @@
     <button class="btn btn-primary" onclick="updateLayoutWithoutReset()">Terapkan Ukuran / Lorong</button>
     <span class="hint">Menambah baris/kolom/lorong tidak akan mereset kursi yang sudah diisi.</span>
 
-    <!-- TOMBOL EDIT BENTUK DENAH (HAPUS/MUNCULKAN KURSI) -->
     <button type="button" class="btn btn-warning" id="structureModeBtn" onclick="toggleStructureMode()">
       Edit Bentuk Denah (Hapus Kursi)
     </button>
-    <span class="hint" id="structureHint">Aktifkan untuk menghapus/memunculkan slot kursi agar bentuk denah bisa asimetris (tangga/piramida).</span>
+    <span class="hint" id="structureHint">Aktifkan untuk menghapus/memunculkan slot kursi agar bentuk denah bisa asimetris.</span>
 
     <hr style="margin: 18px 0; border: 0; border-top: 1px solid #e2e8f0;">
 
-    <h4 style="margin-top: 0;">2. Input Daftar Kelompok</h4>
+    <h4 style="margin-top: 0;">2. Input Daftar Kelompok / Nama</h4>
     <label>Import dari Excel (.xlsx / .xls / .csv)</label>
     <input type="file" id="excelInput" accept=".xlsx, .xls, .csv" onchange="handleExcelUpload(event)">
-    <span class="hint">Isi kolom pertama Excel dengan daftar nama kelompok.</span>
+    <span class="hint">Isi kolom pertama Excel dengan daftar nama kelompok/peserta.</span>
 
     <label>Atau Tambah Manual</label>
     <div style="display: flex; gap: 6px; margin-bottom: 10px;">
-      <input type="text" id="groupName" placeholder="Nama Kelompok" style="margin-bottom: 0;">
+      <input type="text" id="groupName" placeholder="Nama Kelompok / Peserta" style="margin-bottom: 0;">
       <input type="color" id="groupColor" value="#3b82f6" style="width: 46px; height: 35px; padding: 2px; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer;">
     </div>
     <button class="btn btn-primary" onclick="addGroup()">+ Tambah Kelompok</button>
 
     <hr style="margin: 18px 0; border: 0; border-top: 1px solid #e2e8f0;">
 
-    <h4 style="margin-top: 0; margin-bottom: 6px;">3. Pilih Kelompok</h4>
-    <span class="hint" style="margin-top: 0;">Pilih kelompok di bawah, lalu klik/drag pada kursi.</span>
-    <select id="activeGroupDropdown" class="sidebar-select" onchange="onActiveGroupChange(this.value)"><option value="g_1795868495974_0">Abraham Surya Pratama (8 kursi)</option><option value="g_1795868495974_1">Adiel Belva Adrian (6 kursi)</option><option value="g_1795868495974_2">Adin Noel Kanugraha (6 kursi)</option><option value="g_1795868495974_3">Adriana Dwi Herpria Hinamalua (8 kursi)</option><option value="g_1795868495974_4">Agape Theodorus Thammara (5 kursi)</option><option value="g_1795868495974_5">Agnes Christiany Saely Nammora (6 kursi)</option><option value="g_1795868495974_6">Alleluis Sinaga (0 kursi)</option><option value="g_1795868495974_7">Amos Harol Turnip (0 kursi)</option><option value="g_1795868495974_8">Angelica Eleyda Hitijahubessy (0 kursi)</option><option value="g_1795868495974_9">Anggie Asbytha Lumban Gaol (0 kursi)</option><option value="g_1795868495974_10">Annisa Yohana Putri Saragih (0 kursi)</option><option value="g_1795868495974_11">Aria Hana Mariana (0 kursi)</option><option value="g_1795868495974_12">Arkananta Evan Sudjatmiko (0 kursi)</option><option value="g_1795868495974_13">Avelina Callysta Putri (0 kursi)</option><option value="g_1795868495974_14">Bagas Nathaniel Pradipta (0 kursi)</option><option value="g_1795868495974_15">Bivri Elga Azera (0 kursi)</option><option value="g_1795868495974_16">Brian Hasudungan Sinurat (0 kursi)</option><option value="g_1795868495974_17">Bryan Christian (0 kursi)</option><option value="g_1795868495974_18">Bryan Christian Dirly Pratama (0 kursi)</option><option value="g_1795868495974_19">Bryant Eleazar Dharmasusetya Suhin (0 kursi)</option><option value="g_1795868495974_20">Cakrawala Yedija Barus (0 kursi)</option><option value="g_1795868495974_21">Caleb Yuanda (0 kursi)</option><option value="g_1795868495974_22">Callista Fidelya Roba Gultom (0 kursi)</option><option value="g_1795868495974_23">Carens Chanda Claudhyta Hasan (0 kursi)</option><option value="g_1795868495974_24">Ceisearene Angela Lovely Sihombing (0 kursi)</option><option value="g_1795868495974_25">Christa Alethea Halim (0 kursi)</option><option value="g_1795868495974_26">Christinity Maretta Manalu (0 kursi)</option><option value="g_1795868495974_27">Christopher Joenathan Hindarto (0 kursi)</option><option value="g_1795868495974_28">Claudia Airin Dwi Arianti (0 kursi)</option><option value="g_1795868495974_29">Damai Smarandhari Gava Putri (0 kursi)</option><option value="g_1795868495974_30">Danendra Nusi Putra Rahanda (0 kursi)</option><option value="g_1795868495974_31">Davent Richard Susanto (0 kursi)</option><option value="g_1795868495974_32">David Christopher Wicaksono (0 kursi)</option><option value="g_1795868495974_33">David Ferdinand Sitindaon (0 kursi)</option><option value="g_1795868495974_34">David Wijaya (0 kursi)</option><option value="g_1795868495974_35">Dea Kristin Ginting (0 kursi)</option><option value="g_1795868495974_36">Devin Alfrets Sombounaung (0 kursi)</option><option value="g_1795868495974_37">Devon Lianris Panggabean (0 kursi)</option><option value="g_1795868495974_38">Diady Danareza (0 kursi)</option><option value="g_1795868495974_39">Dinda Yossana Siagian (0 kursi)</option><option value="g_1795868495974_40">Dita Amelia Risti (0 kursi)</option><option value="g_1795868495974_41">Elgracio Iryananda Omega (0 kursi)</option><option value="g_1795868495974_42">Elgracito Iryanda Endia (0 kursi)</option><option value="g_1795868495974_43">Elshaday Pretty Bulean (0 kursi)</option><option value="g_1795868495974_44">Emmaynuela Louisya Angel Manihuruk (0 kursi)</option><option value="g_1795868495974_45">Endriko Eliazar Damanik (0 kursi)</option><option value="g_1795868495974_46">Evan Mahadika Budhie Pratama (0 kursi)</option><option value="g_1795868495974_47">Evelyn Natalia Siagian (0 kursi)</option><option value="g_1795868495974_48">Evelyn Selma Ravelia (0 kursi)</option><option value="g_1795868495974_49">F. Stevani Gloria Siregar (0 kursi)</option><option value="g_1795868495974_50">Faith Nadine Amorra Yuwono (0 kursi)</option><option value="g_1795868495974_51">Felicia Calista Siringoringo (0 kursi)</option><option value="g_1795868495974_52">Felisiensiana Septivia Ivanka (0 kursi)</option><option value="g_1795868495974_53">Frity Hutasoit (0 kursi)</option><option value="g_1795868495974_54">Gabriel Hadi Melvanto Sihaloho (0 kursi)</option><option value="g_1795868495974_55">Gabyuna Manuela Sidauruk (0 kursi)</option><option value="g_1795868495974_56">Geraldino Yacob Purba (0 kursi)</option><option value="g_1795868495974_57">Gladys Brilliant (0 kursi)</option><option value="g_1795868495974_58">Gleamy Jesua Thamrin (0 kursi)</option><option value="g_1795868495974_59">Javier Caleb Nugroho (0 kursi)</option><option value="g_1795868495974_60">Jeff Rehobot Hasian L Gaol (0 kursi)</option><option value="g_1795868495974_61">Jenny Greaty Resti Emor (0 kursi)</option><option value="g_1795868495974_62">Jessica Ribka Margaretha Sihombing (0 kursi)</option><option value="g_1795868495974_63">Jessica Zefanya Panjaitan (0 kursi)</option><option value="g_1795868495974_64">Jesslyn Manuela Shalomita (0 kursi)</option><option value="g_1795868495974_65">Jhonatan Pratama Lidiono (0 kursi)</option><option value="g_1795868495974_66">Johan Alwi Guevara Hutajulu (0 kursi)</option><option value="g_1795868495974_67">Jois Valentin Purba (0 kursi)</option><option value="g_1795868495974_68">Jonatan Pebrianto Purba (0 kursi)</option><option value="g_1795868495974_69">Jonathan Abimanyu Trisno (0 kursi)</option><option value="g_1795868495974_70">Jonathan Septian Herlambang (0 kursi)</option><option value="g_1795868495974_71">Jonathan Zelig Sutopo (0 kursi)</option><option value="g_1795868495974_72">Joses Jacob Van Java (0 kursi)</option><option value="g_1795868495974_73">Joshua Theofillus Dwi Saputra (0 kursi)</option><option value="g_1795868495974_74">Juara Pangondolan Clemenza Siahaan (0 kursi)</option><option value="g_1795868495974_75">Kasih Kristanti Novianto (0 kursi)</option><option value="g_1795868495974_76">Kayla Riza Putri Irjayanto (0 kursi)</option><option value="g_1795868495974_77">Kenny Gabriel Manurung (0 kursi)</option><option value="g_1795868495974_78">Kesia Masyia (0 kursi)</option><option value="g_1795868495974_79">Laura Artauli Simamora (0 kursi)</option><option value="g_1795868495974_80">Lewisha Merijeane Christania Purba (0 kursi)</option><option value="g_1795868495974_81">Lidya Angel Anastasya Nikijuluw (0 kursi)</option><option value="g_1795868495974_82">Lindsey Gunawan (0 kursi)</option><option value="g_1795868495974_83">Marcello Lipping (0 kursi)</option><option value="g_1795868495974_84">Margareth Hanna Anggia Manurung (0 kursi)</option><option value="g_1795868495974_85">Mario Napitupulu (0 kursi)</option><option value="g_1795868495974_86">Marolop William Daud (0 kursi)</option><option value="g_1795868495974_87">Martha Setiowati Pratama Londong (0 kursi)</option><option value="g_1795868495974_88">MARTIN SIMANJUNTAK (0 kursi)</option><option value="g_1795868495974_89">Michael Stiphen Kornelis Pangaribuan (0 kursi)</option><option value="g_1795868495974_90">Mikhael Christian Hartono (0 kursi)</option><option value="g_1795868495974_91">Mikhael Dave Bagus Adityaputra (0 kursi)</option><option value="g_1795868495974_92">Natanael Markus Alpredo Panggabean (0 kursi)</option><option value="g_1795868495974_93">Natasha Abigail Putri Pribadi (0 kursi)</option><option value="g_1795868495974_94">Natasya Tiara Regina (0 kursi)</option><option value="g_1795868495974_95">Nathanael Oliver Amadhika Yuswana (0 kursi)</option><option value="g_1795868495974_96">Nathanael Vanza Adinugroho (0 kursi)</option><option value="g_1795868495974_97">Nicholas Pranata Leasa (0 kursi)</option><option value="g_1795868495974_98">Novena Meilinda Winata (0 kursi)</option><option value="g_1795868495974_99">Olga Nayaranti Sianturi (0 kursi)</option><option value="g_1795868495974_100">Paskanita Chelsea Jalagabe Simatupang (0 kursi)</option><option value="g_1795868495974_101">Piet Avin Dutabuana (0 kursi)</option><option value="g_1795868495974_102">Prof Maria (0 kursi)</option><option value="g_1795868495974_103">Prof Prabowo (0 kursi)</option><option value="g_1795868495974_104">Prof Saut (0 kursi)</option><option value="g_1795868495974_105">Pak Dharma (0 kursi)</option><option value="g_1795868495974_106">Queena Diva Daniel (0 kursi)</option><option value="g_1795868495974_107">Rafael Yeheskiel Doloksaribu (0 kursi)</option><option value="g_1795868495974_108">Raisha Annette Gultom (0 kursi)</option><option value="g_1795868495974_109">Raston Marchel Octora Sinukaban (0 kursi)</option><option value="g_1795868495974_110">Refaldi Dwi Saputra (0 kursi)</option><option value="g_1795868495974_111">Remantya Blessiyo Rahsaty (0 kursi)</option><option value="g_1795868495974_112">Rennard Filbert Tanjaya (0 kursi)</option><option value="g_1795868495974_113">Reychel Talitha Septevania (0 kursi)</option><option value="g_1795868495974_114">Rouvie Waraney Luciano Sampouw (0 kursi)</option><option value="g_1795868495974_115">Roxanne Octadiva Agung (0 kursi)</option><option value="g_1795868495974_116">Rut Jovita Naibaho (0 kursi)</option><option value="g_1795868495974_117">Ruth Chelsia Manik (0 kursi)</option><option value="g_1795868495974_118">Salomo Soritua Nababan (0 kursi)</option><option value="g_1795868495974_119">Samuel Justin Setiawan (0 kursi)</option><option value="g_1795868495974_120">Sophia Natalia Samosir (0 kursi)</option><option value="g_1795868495974_121">Srikandi Aritonang (0 kursi)</option><option value="g_1795868495974_122">Stefanus Yosua Mamamoba (0 kursi)</option><option value="g_1795868495974_123">Stella Bratandari (0 kursi)</option><option value="g_1795868495974_124">Synthia Ghael Kandace Hutasoit (0 kursi)</option><option value="g_1795868495974_125">Tabitha Madeline De Yong (0 kursi)</option><option value="g_1795868495974_126">Tesalonika Eunike Widodo (0 kursi)</option><option value="g_1795868495974_127">Tessalonika Samosir (0 kursi)</option><option value="g_1795868495974_128">Tiffanie Yosepha Audree Hasiani Simanjuntak (0 kursi)</option><option value="g_1795868495974_129">Tobias Orlando Purba (0 kursi)</option><option value="g_1795868495974_130">Valerine Marcella Rau (0 kursi)</option><option value="g_1795868495974_131">Vanya Patia Vinauli Gultom (0 kursi)</option><option value="g_1795868495974_132">Veronika Stefani Pangaribuan (0 kursi)</option><option value="g_1795868495974_133">Vincent Alexander Bryan Warouw (0 kursi)</option><option value="g_1795868495974_134">Wendyta Bella Nathalia (0 kursi)</option><option value="g_1795868495974_135">William Nicholas Pardede (0 kursi)</option><option value="g_1795868495974_136">William Pranata (0 kursi)</option><option value="g_1795868495974_137">Willy Marcelius (0 kursi)</option><option value="g_1795868495974_138">Yehezkiel Deardo Sihotang (0 kursi)</option><option value="g_1795868495974_139">Yesica Ingrita Manik (0 kursi)</option><option value="g_1795868495974_140">Yosua Dwi Pradipto (0 kursi)</option><option value="g_1795868495974_141">Zefanya Enika Isadora Prihyatagung (0 kursi)</option><option value="g_1795868495974_142">Zeldano Shan Oeffie (0 kursi)</option></select>
-    <div id="activeGroupInfo" class="active-group-info" style="display: flex; background-color: rgb(8, 145, 178); color: rgb(255, 255, 255);">
-        <span>6 kursi terpilih</span>
-        <button type="button" class="btn-danger-sm" onclick="deleteGroup('g_1795868495974_5')">Hapus</button>
-      </div>
+    <h4 style="margin-top: 0; margin-bottom: 6px;">3. Pilih Kelompok untuk Diisi</h4>
+    <input type="text" id="sidebarGroupSearch" placeholder="🔍 Cari nama di daftar..." oninput="renderSidebarDropdown()" style="margin-bottom:8px;">
+    <select id="activeGroupDropdown" class="sidebar-select" onchange="onActiveGroupChange(this.value)"></select>
+    <div id="activeGroupInfo" class="active-group-info"></div>
     <button type="button" class="btn btn-danger-outline" onclick="clearSeatsOnly()">Kosongkan Warna Kursi Saja</button>
     <button type="button" class="btn btn-danger-outline" onclick="clearAllGroups()">Hapus Semua Kelompok &amp; Reset</button>
   </div>
@@ -221,18 +467,31 @@
   <!-- AREA UTAMA DENAH -->
   <div class="main">
     <div class="filter-bar">
-      <label for="groupDropdown">Cari Lokasi Kelompok:</label>
-      <select id="groupDropdown" class="group-dropdown" onchange="onDropdownChange(this.value)"><option value="">-- Tampilkan Semua Kelompok --</option><option value="g_1795868495974_0">Abraham Surya Pratama (8 kursi)</option><option value="g_1795868495974_1">Adiel Belva Adrian (6 kursi)</option><option value="g_1795868495974_2">Adin Noel Kanugraha (6 kursi)</option><option value="g_1795868495974_3">Adriana Dwi Herpria Hinamalua (8 kursi)</option><option value="g_1795868495974_4">Agape Theodorus Thammara (5 kursi)</option><option value="g_1795868495974_5">Agnes Christiany Saely Nammora (6 kursi)</option><option value="g_1795868495974_6">Alleluis Sinaga (0 kursi)</option><option value="g_1795868495974_7">Amos Harol Turnip (0 kursi)</option><option value="g_1795868495974_8">Angelica Eleyda Hitijahubessy (0 kursi)</option><option value="g_1795868495974_9">Anggie Asbytha Lumban Gaol (0 kursi)</option><option value="g_1795868495974_10">Annisa Yohana Putri Saragih (0 kursi)</option><option value="g_1795868495974_11">Aria Hana Mariana (0 kursi)</option><option value="g_1795868495974_12">Arkananta Evan Sudjatmiko (0 kursi)</option><option value="g_1795868495974_13">Avelina Callysta Putri (0 kursi)</option><option value="g_1795868495974_14">Bagas Nathaniel Pradipta (0 kursi)</option><option value="g_1795868495974_15">Bivri Elga Azera (0 kursi)</option><option value="g_1795868495974_16">Brian Hasudungan Sinurat (0 kursi)</option><option value="g_1795868495974_17">Bryan Christian (0 kursi)</option><option value="g_1795868495974_18">Bryan Christian Dirly Pratama (0 kursi)</option><option value="g_1795868495974_19">Bryant Eleazar Dharmasusetya Suhin (0 kursi)</option><option value="g_1795868495974_20">Cakrawala Yedija Barus (0 kursi)</option><option value="g_1795868495974_21">Caleb Yuanda (0 kursi)</option><option value="g_1795868495974_22">Callista Fidelya Roba Gultom (0 kursi)</option><option value="g_1795868495974_23">Carens Chanda Claudhyta Hasan (0 kursi)</option><option value="g_1795868495974_24">Ceisearene Angela Lovely Sihombing (0 kursi)</option><option value="g_1795868495974_25">Christa Alethea Halim (0 kursi)</option><option value="g_1795868495974_26">Christinity Maretta Manalu (0 kursi)</option><option value="g_1795868495974_27">Christopher Joenathan Hindarto (0 kursi)</option><option value="g_1795868495974_28">Claudia Airin Dwi Arianti (0 kursi)</option><option value="g_1795868495974_29">Damai Smarandhari Gava Putri (0 kursi)</option><option value="g_1795868495974_30">Danendra Nusi Putra Rahanda (0 kursi)</option><option value="g_1795868495974_31">Davent Richard Susanto (0 kursi)</option><option value="g_1795868495974_32">David Christopher Wicaksono (0 kursi)</option><option value="g_1795868495974_33">David Ferdinand Sitindaon (0 kursi)</option><option value="g_1795868495974_34">David Wijaya (0 kursi)</option><option value="g_1795868495974_35">Dea Kristin Ginting (0 kursi)</option><option value="g_1795868495974_36">Devin Alfrets Sombounaung (0 kursi)</option><option value="g_1795868495974_37">Devon Lianris Panggabean (0 kursi)</option><option value="g_1795868495974_38">Diady Danareza (0 kursi)</option><option value="g_1795868495974_39">Dinda Yossana Siagian (0 kursi)</option><option value="g_1795868495974_40">Dita Amelia Risti (0 kursi)</option><option value="g_1795868495974_41">Elgracio Iryananda Omega (0 kursi)</option><option value="g_1795868495974_42">Elgracito Iryanda Endia (0 kursi)</option><option value="g_1795868495974_43">Elshaday Pretty Bulean (0 kursi)</option><option value="g_1795868495974_44">Emmaynuela Louisya Angel Manihuruk (0 kursi)</option><option value="g_1795868495974_45">Endriko Eliazar Damanik (0 kursi)</option><option value="g_1795868495974_46">Evan Mahadika Budhie Pratama (0 kursi)</option><option value="g_1795868495974_47">Evelyn Natalia Siagian (0 kursi)</option><option value="g_1795868495974_48">Evelyn Selma Ravelia (0 kursi)</option><option value="g_1795868495974_49">F. Stevani Gloria Siregar (0 kursi)</option><option value="g_1795868495974_50">Faith Nadine Amorra Yuwono (0 kursi)</option><option value="g_1795868495974_51">Felicia Calista Siringoringo (0 kursi)</option><option value="g_1795868495974_52">Felisiensiana Septivia Ivanka (0 kursi)</option><option value="g_1795868495974_53">Frity Hutasoit (0 kursi)</option><option value="g_1795868495974_54">Gabriel Hadi Melvanto Sihaloho (0 kursi)</option><option value="g_1795868495974_55">Gabyuna Manuela Sidauruk (0 kursi)</option><option value="g_1795868495974_56">Geraldino Yacob Purba (0 kursi)</option><option value="g_1795868495974_57">Gladys Brilliant (0 kursi)</option><option value="g_1795868495974_58">Gleamy Jesua Thamrin (0 kursi)</option><option value="g_1795868495974_59">Javier Caleb Nugroho (0 kursi)</option><option value="g_1795868495974_60">Jeff Rehobot Hasian L Gaol (0 kursi)</option><option value="g_1795868495974_61">Jenny Greaty Resti Emor (0 kursi)</option><option value="g_1795868495974_62">Jessica Ribka Margaretha Sihombing (0 kursi)</option><option value="g_1795868495974_63">Jessica Zefanya Panjaitan (0 kursi)</option><option value="g_1795868495974_64">Jesslyn Manuela Shalomita (0 kursi)</option><option value="g_1795868495974_65">Jhonatan Pratama Lidiono (0 kursi)</option><option value="g_1795868495974_66">Johan Alwi Guevara Hutajulu (0 kursi)</option><option value="g_1795868495974_67">Jois Valentin Purba (0 kursi)</option><option value="g_1795868495974_68">Jonatan Pebrianto Purba (0 kursi)</option><option value="g_1795868495974_69">Jonathan Abimanyu Trisno (0 kursi)</option><option value="g_1795868495974_70">Jonathan Septian Herlambang (0 kursi)</option><option value="g_1795868495974_71">Jonathan Zelig Sutopo (0 kursi)</option><option value="g_1795868495974_72">Joses Jacob Van Java (0 kursi)</option><option value="g_1795868495974_73">Joshua Theofillus Dwi Saputra (0 kursi)</option><option value="g_1795868495974_74">Juara Pangondolan Clemenza Siahaan (0 kursi)</option><option value="g_1795868495974_75">Kasih Kristanti Novianto (0 kursi)</option><option value="g_1795868495974_76">Kayla Riza Putri Irjayanto (0 kursi)</option><option value="g_1795868495974_77">Kenny Gabriel Manurung (0 kursi)</option><option value="g_1795868495974_78">Kesia Masyia (0 kursi)</option><option value="g_1795868495974_79">Laura Artauli Simamora (0 kursi)</option><option value="g_1795868495974_80">Lewisha Merijeane Christania Purba (0 kursi)</option><option value="g_1795868495974_81">Lidya Angel Anastasya Nikijuluw (0 kursi)</option><option value="g_1795868495974_82">Lindsey Gunawan (0 kursi)</option><option value="g_1795868495974_83">Marcello Lipping (0 kursi)</option><option value="g_1795868495974_84">Margareth Hanna Anggia Manurung (0 kursi)</option><option value="g_1795868495974_85">Mario Napitupulu (0 kursi)</option><option value="g_1795868495974_86">Marolop William Daud (0 kursi)</option><option value="g_1795868495974_87">Martha Setiowati Pratama Londong (0 kursi)</option><option value="g_1795868495974_88">MARTIN SIMANJUNTAK (0 kursi)</option><option value="g_1795868495974_89">Michael Stiphen Kornelis Pangaribuan (0 kursi)</option><option value="g_1795868495974_90">Mikhael Christian Hartono (0 kursi)</option><option value="g_1795868495974_91">Mikhael Dave Bagus Adityaputra (0 kursi)</option><option value="g_1795868495974_92">Natanael Markus Alpredo Panggabean (0 kursi)</option><option value="g_1795868495974_93">Natasha Abigail Putri Pribadi (0 kursi)</option><option value="g_1795868495974_94">Natasya Tiara Regina (0 kursi)</option><option value="g_1795868495974_95">Nathanael Oliver Amadhika Yuswana (0 kursi)</option><option value="g_1795868495974_96">Nathanael Vanza Adinugroho (0 kursi)</option><option value="g_1795868495974_97">Nicholas Pranata Leasa (0 kursi)</option><option value="g_1795868495974_98">Novena Meilinda Winata (0 kursi)</option><option value="g_1795868495974_99">Olga Nayaranti Sianturi (0 kursi)</option><option value="g_1795868495974_100">Paskanita Chelsea Jalagabe Simatupang (0 kursi)</option><option value="g_1795868495974_101">Piet Avin Dutabuana (0 kursi)</option><option value="g_1795868495974_102">Prof Maria (0 kursi)</option><option value="g_1795868495974_103">Prof Prabowo (0 kursi)</option><option value="g_1795868495974_104">Prof Saut (0 kursi)</option><option value="g_1795868495974_105">Pak Dharma (0 kursi)</option><option value="g_1795868495974_106">Queena Diva Daniel (0 kursi)</option><option value="g_1795868495974_107">Rafael Yeheskiel Doloksaribu (0 kursi)</option><option value="g_1795868495974_108">Raisha Annette Gultom (0 kursi)</option><option value="g_1795868495974_109">Raston Marchel Octora Sinukaban (0 kursi)</option><option value="g_1795868495974_110">Refaldi Dwi Saputra (0 kursi)</option><option value="g_1795868495974_111">Remantya Blessiyo Rahsaty (0 kursi)</option><option value="g_1795868495974_112">Rennard Filbert Tanjaya (0 kursi)</option><option value="g_1795868495974_113">Reychel Talitha Septevania (0 kursi)</option><option value="g_1795868495974_114">Rouvie Waraney Luciano Sampouw (0 kursi)</option><option value="g_1795868495974_115">Roxanne Octadiva Agung (0 kursi)</option><option value="g_1795868495974_116">Rut Jovita Naibaho (0 kursi)</option><option value="g_1795868495974_117">Ruth Chelsia Manik (0 kursi)</option><option value="g_1795868495974_118">Salomo Soritua Nababan (0 kursi)</option><option value="g_1795868495974_119">Samuel Justin Setiawan (0 kursi)</option><option value="g_1795868495974_120">Sophia Natalia Samosir (0 kursi)</option><option value="g_1795868495974_121">Srikandi Aritonang (0 kursi)</option><option value="g_1795868495974_122">Stefanus Yosua Mamamoba (0 kursi)</option><option value="g_1795868495974_123">Stella Bratandari (0 kursi)</option><option value="g_1795868495974_124">Synthia Ghael Kandace Hutasoit (0 kursi)</option><option value="g_1795868495974_125">Tabitha Madeline De Yong (0 kursi)</option><option value="g_1795868495974_126">Tesalonika Eunike Widodo (0 kursi)</option><option value="g_1795868495974_127">Tessalonika Samosir (0 kursi)</option><option value="g_1795868495974_128">Tiffanie Yosepha Audree Hasiani Simanjuntak (0 kursi)</option><option value="g_1795868495974_129">Tobias Orlando Purba (0 kursi)</option><option value="g_1795868495974_130">Valerine Marcella Rau (0 kursi)</option><option value="g_1795868495974_131">Vanya Patia Vinauli Gultom (0 kursi)</option><option value="g_1795868495974_132">Veronika Stefani Pangaribuan (0 kursi)</option><option value="g_1795868495974_133">Vincent Alexander Bryan Warouw (0 kursi)</option><option value="g_1795868495974_134">Wendyta Bella Nathalia (0 kursi)</option><option value="g_1795868495974_135">William Nicholas Pardede (0 kursi)</option><option value="g_1795868495974_136">William Pranata (0 kursi)</option><option value="g_1795868495974_137">Willy Marcelius (0 kursi)</option><option value="g_1795868495974_138">Yehezkiel Deardo Sihotang (0 kursi)</option><option value="g_1795868495974_139">Yesica Ingrita Manik (0 kursi)</option><option value="g_1795868495974_140">Yosua Dwi Pradipto (0 kursi)</option><option value="g_1795868495974_141">Zefanya Enika Isadora Prihyatagung (0 kursi)</option><option value="g_1795868495974_142">Zeldano Shan Oeffie (0 kursi)</option></select>
-      <span id="selectedGroupBadge" class="group-badge" style="display: none;"></span>
+      <label for="searchGroupInput">Cari Lokasi:</label>
+      <input type="text" id="searchGroupInput" class="search-input" placeholder="🔍 Ketik nama..." oninput="onSearchGroupInput(this.value)">
+      <select id="groupDropdown" class="group-dropdown" onchange="onDropdownChange(this.value)">
+        <option value="">-- Tampilkan Semua --</option>
+      </select>
+      <button type="button" class="btn btn-sm btn-outline" id="resetFilterBtn" style="display:none;" onclick="resetParticipantFilter()">✕ Reset</button>
+      <span id="selectedGroupBadge" class="group-badge"></span>
+
+      <div class="zoom-controls" title="Atur ukuran tampilan denah">
+        <button type="button" class="zoom-btn" onclick="changeZoom(-6)">−</button>
+        <span class="zoom-label" id="zoomLabel">100%</span>
+        <button type="button" class="zoom-btn" onclick="changeZoom(6)">+</button>
+        <button type="button" class="zoom-btn" onclick="fitGridToScreen()">Fit</button>
+      </div>
     </div>
 
-    <div class="stage-and-grid">
-      <div class="stage">PANGGUNG / LAYAR UTAMA</div>
-      <div id="seatGrid" class="grid" style="grid-template-columns: 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 28px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 28px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 38px 28px 38px 38px 38px 38px 38px 38px 38px 38px;"></div>
+    <div class="grid-scroll-wrap" id="gridScrollWrap">
+      <div class="stage-and-grid">
+        <div class="stage">PANGGUNG / LAYAR UTAMA</div>
+        <div id="seatGrid" class="grid"></div>
+      </div>
     </div>
 
-    <div style="margin-top: 20px; font-size: 12px; color: #64748b; text-align: center;">
-      *Pilih nama kelompok pada dropdown di atas untuk melihat posisi tempat dudukmu.
+    <div style="margin-top: 12px; font-size: 12px; color: #64748b; text-align: center;">
+      *Ketik nama atau pilih dari dropdown di atas untuk langsung melihat posisi kursimu. Gunakan tombol <strong>Fit / − / +</strong> untuk memperkecil/memperbesar denah.
     </div>
   </div>
 </div>
@@ -245,17 +504,18 @@
       Data ini disimpan hanya di browser perangkatmu (tidak ikut ter-publish ke peserta).
     </p>
     <label>Username GitHub</label>
-    <input type="text" id="ghOwner" placeholder="tabituy">
-    
+    <input type="text" id="ghOwner" placeholder="username-github">
+
     <label>Nama Repository</label>
-    <input type="text" id="ghRepo" placeholder="event-seating">
-    
+    <input type="text" id="ghRepo" placeholder="denah-acara">
+
     <label>Nama File di Repository</label>
     <input type="text" id="ghPath" value="index.html">
 
     <label>GitHub Personal Access Token</label>
-    <input type="password" id="ghToken" placeholder="github_pat_...">
-    
+    <input type="password" id="ghToken" placeholder="github_pat_... atau ghp_...">
+    <span class="hint">Pastikan Token memiliki izin <strong>Contents: Read and write</strong> (Fine-grained) atau centang <strong>repo</strong> (Classic).</span>
+
     <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px;">
       <button type="button" class="btn btn-outline" onclick="closeGithubModal()">Batal</button>
       <button type="button" class="btn btn-primary" style="width: auto; margin-bottom: 0;" onclick="saveGithubConfig()">Simpan Pengaturan</button>
@@ -292,11 +552,26 @@
     removedSeats: []
   };
 
+  let publishedSnapshot = '';
+  let pendingLocalDraft = null;
   let activeGroupId = 'k1';
   let highlightedGroupId = '';
+  let searchQuery = '';
   let isStructureMode = false;
   let isDragging = false;
   let dragAction = 'assign';
+  let currentSeatSize = 38;
+
+  // Penamaan baris aman untuk > 26 baris (A..Z, AA, AB, ...)
+  function getRowLabel(index) {
+    let label = '';
+    let n = index;
+    while (n >= 0) {
+      label = String.fromCharCode(65 + (n % 26)) + label;
+      n = Math.floor(n / 26) - 1;
+    }
+    return label;
+  }
 
   function stopDragging() {
     if (isDragging) {
@@ -311,22 +586,29 @@
   window.addEventListener('touchend', stopDragging);
 
   function init() {
-    const rawSaved = document.getElementById('saved-state').textContent;
+    const rawSaved = document.getElementById('saved-state').textContent.trim();
     let hasPublishedData = false;
 
-    if (rawSaved && rawSaved !== 'null') {
+    if (rawSaved && rawSaved !== 'null' && rawSaved !== '__SAVED_STATE_PLACEHOLDER__') {
       try {
         state = JSON.parse(rawSaved);
         hasPublishedData = true;
+        publishedSnapshot = JSON.stringify(state);
       } catch (e) {}
     }
 
-    // Jika sedang di mode edit dan belum ada data di HTML, cek localStorage
-    if (isEditUrl && !hasPublishedData) {
-      const localData = localStorage.getItem(STORAGE_KEY);
-      if (localData) {
+    // Cek draf lokal di mode edit
+    if (isEditUrl) {
+      const localRaw = localStorage.getItem(STORAGE_KEY);
+      if (localRaw) {
         try {
-          state = JSON.parse(localData);
+          const parsed = JSON.parse(localRaw);
+          if (!hasPublishedData) {
+            state = parsed;
+          } else if (JSON.stringify(parsed) !== publishedSnapshot) {
+            pendingLocalDraft = parsed;
+            document.getElementById('draftBanner').classList.add('show');
+          }
         } catch (e) {}
       }
     }
@@ -347,10 +629,40 @@
       document.getElementById('modeSubtitle').innerText = 'Mode Panitia: Klik atau drag kursi untuk mengisi kelompok';
     } else {
       document.body.classList.add('participant-mode');
-      document.getElementById('modeSubtitle').innerText = 'Pilih nama kelompok pada dropdown di bawah untuk mencari lokasi kursimu';
+      document.getElementById('modeSubtitle').innerText = 'Ketik nama atau pilih di dropdown untuk mencari lokasi kursimu';
     }
 
     renderAll();
+  }
+
+  function restoreLocalDraft() {
+    if (!pendingLocalDraft) return;
+    state = pendingLocalDraft;
+    pendingLocalDraft = null;
+    document.getElementById('draftBanner').classList.remove('show');
+    if (state.groups.length > 0 && !state.groups.find(g => g.id === activeGroupId)) {
+      activeGroupId = state.groups[0].id;
+    }
+    syncInputsFromState();
+    updateUnsavedIndicator();
+    renderAll();
+  }
+
+  function discardLocalDraft() {
+    pendingLocalDraft = null;
+    localStorage.removeItem(STORAGE_KEY);
+    document.getElementById('draftBanner').classList.remove('show');
+    updateUnsavedIndicator();
+  }
+
+  function updateUnsavedIndicator() {
+    const pill = document.getElementById('unsavedPill');
+    if (!isEditUrl) {
+      pill.classList.remove('show');
+      return;
+    }
+    const isDirty = publishedSnapshot && (JSON.stringify(state) !== publishedSnapshot);
+    pill.classList.toggle('show', Boolean(isDirty));
   }
 
   function syncInputsFromState() {
@@ -365,6 +677,7 @@
   function saveToLocalStorage() {
     if (isEditUrl) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      updateUnsavedIndicator();
     }
   }
 
@@ -372,11 +685,59 @@
     return seats.sort((a, b) => {
       const rowA = a.replace(/[0-9]/g, '');
       const rowB = b.replace(/[0-9]/g, '');
+      if (rowA.length !== rowB.length) return rowA.length - rowB.length;
       if (rowA !== rowB) return rowA.localeCompare(rowB);
-      return parseInt(a.replace(/[^0-9]/g, '')) - parseInt(b.replace(/[^0-9]/g, ''));
+      return parseInt(a.replace(/[^0-9]/g, ''), 10) - parseInt(b.replace(/[^0-9]/g, ''), 10);
     });
   }
 
+  /* ============================================================
+   * ZOOM & AUTO-SCROLL
+   * ============================================================ */
+  function applySeatSize(px) {
+    currentSeatSize = Math.max(14, Math.min(54, px));
+    const root = document.documentElement;
+    const font = Math.max(7, Math.round(currentSeatSize * 0.29));
+    const gap = currentSeatSize < 22 ? 3 : (currentSeatSize < 30 ? 4 : 6);
+    const aisle = Math.max(10, Math.round(currentSeatSize * 0.72));
+
+    root.style.setProperty('--seat-size', currentSeatSize + 'px');
+    root.style.setProperty('--seat-font', font + 'px');
+    root.style.setProperty('--grid-gap', gap + 'px');
+    root.style.setProperty('--aisle-w', aisle + 'px');
+
+    const pct = Math.round((currentSeatSize / 38) * 100);
+    document.getElementById('zoomLabel').innerText = pct + '%';
+    updateGridColumnsTemplate();
+  }
+
+  function changeZoom(delta) {
+    applySeatSize(currentSeatSize + delta);
+  }
+
+  function fitGridToScreen() {
+    const wrap = document.getElementById('gridScrollWrap');
+    const availableW = Math.max(300, wrap.clientWidth - 24);
+    const validAisles = (state.colAisles || []).filter(c => c > 0 && c < state.cols).length;
+    const units = state.cols + validAisles * 0.75;
+    const approxGap = 4;
+    const computed = Math.floor((availableW - (state.cols + validAisles) * approxGap) / units);
+    applySeatSize(Math.max(14, Math.min(38, computed)));
+  }
+
+  function scrollToHighlightedSeat() {
+    if (!highlightedGroupId) return;
+    requestAnimationFrame(() => {
+      const firstHighlighted = document.querySelector('#seatGrid .seat.highlighted');
+      if (firstHighlighted) {
+        firstHighlighted.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      }
+    });
+  }
+
+  /* ============================================================
+   * PANITIA ACTIONS
+   * ============================================================ */
   function toggleStructureMode() {
     isStructureMode = !isStructureMode;
     document.body.classList.toggle('structure-mode', isStructureMode);
@@ -401,12 +762,12 @@
   }
 
   function parseNumberList(str) {
-    return str.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n) && n > 0);
+    return str.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n) && n > 0);
   }
 
   function updateLayoutWithoutReset() {
-    const newRows = Math.min(Math.max(parseInt(document.getElementById('rows').value) || 8, 1), 35);
-    const newCols = Math.min(Math.max(parseInt(document.getElementById('cols').value) || 14, 1), 60);
+    const newRows = Math.min(Math.max(parseInt(document.getElementById('rows').value, 10) || 8, 1), 35);
+    const newCols = Math.min(Math.max(parseInt(document.getElementById('cols').value, 10) || 14, 1), 100);
 
     state.rows = newRows;
     state.cols = newCols;
@@ -415,7 +776,7 @@
 
     const validSeatIds = new Set();
     for (let r = 0; r < newRows; r++) {
-      const rowLetter = String.fromCharCode(65 + r);
+      const rowLetter = getRowLabel(r);
       for (let c = 1; c <= newCols; c++) {
         validSeatIds.add(`${rowLetter}${c}`);
       }
@@ -526,6 +887,9 @@
     renderAll();
   }
 
+  /* ============================================================
+   * RENDERING
+   * ============================================================ */
   function renderAll() {
     renderSidebarDropdown();
     renderDropdown();
@@ -535,15 +899,22 @@
   function renderSidebarDropdown() {
     const select = document.getElementById('activeGroupDropdown');
     const infoBox = document.getElementById('activeGroupInfo');
+    const q = (document.getElementById('sidebarGroupSearch').value || '').trim().toLowerCase();
     select.innerHTML = '';
 
-    if (state.groups.length === 0) {
-      select.innerHTML = '<option value="">(Belum ada kelompok)</option>';
+    const filtered = state.groups.filter(g => !q || g.name.toLowerCase().includes(q));
+
+    if (filtered.length === 0) {
+      select.innerHTML = '<option value="">(Tidak ditemukan)</option>';
       infoBox.style.display = 'none';
       return;
     }
 
-    state.groups.forEach(g => {
+    if (!filtered.find(g => g.id === activeGroupId)) {
+      activeGroupId = filtered[0].id;
+    }
+
+    filtered.forEach(g => {
       const count = Object.values(state.seatData).filter(val => val === g.id).length;
       const opt = document.createElement('option');
       opt.value = g.id;
@@ -572,13 +943,41 @@
     renderSidebarDropdown();
   }
 
+  function onSearchGroupInput(val) {
+    searchQuery = (val || '').trim().toLowerCase();
+    const matches = state.groups.filter(g => g.name.toLowerCase().includes(searchQuery));
+
+    if (searchQuery && matches.length === 1) {
+      highlightedGroupId = matches[0].id;
+    } else if (!searchQuery) {
+      highlightedGroupId = '';
+    }
+
+    renderDropdown();
+    renderGrid();
+    if (highlightedGroupId) scrollToHighlightedSeat();
+  }
+
+  function resetParticipantFilter() {
+    searchQuery = '';
+    highlightedGroupId = '';
+    document.getElementById('searchGroupInput').value = '';
+    renderDropdown();
+    renderGrid();
+  }
+
   function renderDropdown() {
     const dropdown = document.getElementById('groupDropdown');
     const badge = document.getElementById('selectedGroupBadge');
-    
-    dropdown.innerHTML = '<option value="">-- Tampilkan Semua Kelompok --</option>';
-    
-    state.groups.forEach(g => {
+    const resetBtn = document.getElementById('resetFilterBtn');
+
+    const matches = state.groups.filter(g => !searchQuery || g.name.toLowerCase().includes(searchQuery));
+
+    dropdown.innerHTML = searchQuery
+      ? `<option value="">-- ${matches.length} hasil ditemukan --</option>`
+      : '<option value="">-- Tampilkan Semua --</option>';
+
+    matches.forEach(g => {
       const seats = sortSeatsNatural(Object.keys(state.seatData).filter(seatId => state.seatData[seatId] === g.id));
       const opt = document.createElement('option');
       opt.value = g.id;
@@ -586,6 +985,8 @@
       if (highlightedGroupId === g.id) opt.selected = true;
       dropdown.appendChild(opt);
     });
+
+    resetBtn.style.display = (searchQuery || highlightedGroupId) ? 'inline-block' : 'none';
 
     if (highlightedGroupId) {
       const grp = state.groups.find(g => g.id === highlightedGroupId);
@@ -605,6 +1006,7 @@
     highlightedGroupId = groupId;
     renderDropdown();
     renderGrid();
+    if (highlightedGroupId) scrollToHighlightedSeat();
   }
 
   function applySeatVisual(seatEl, seatId) {
@@ -650,21 +1052,25 @@
     applySeatVisual(seatEl, seatId);
   }
 
-  function renderGrid() {
+  function updateGridColumnsTemplate() {
     const grid = document.getElementById('seatGrid');
-    grid.innerHTML = '';
-
     let colTemplates = [];
     for (let c = 1; c <= state.cols; c++) {
-      colTemplates.push('38px');
-      if (state.colAisles.includes(c) && c < state.cols) {
-        colTemplates.push('28px');
+      colTemplates.push('var(--seat-size)');
+      if ((state.colAisles || []).includes(c) && c < state.cols) {
+        colTemplates.push('var(--aisle-w)');
       }
     }
     grid.style.gridTemplateColumns = colTemplates.join(' ');
+  }
+
+  function renderGrid() {
+    const grid = document.getElementById('seatGrid');
+    grid.innerHTML = '';
+    updateGridColumnsTemplate();
 
     for (let r = 0; r < state.rows; r++) {
-      const rowLetter = String.fromCharCode(65 + r);
+      const rowLetter = getRowLabel(r);
       const rowNumber = r + 1;
 
       for (let c = 1; c <= state.cols; c++) {
@@ -715,16 +1121,17 @@
 
         grid.appendChild(seat);
 
-        if (state.colAisles.includes(c) && c < state.cols) {
+        if ((state.colAisles || []).includes(c) && c < state.cols) {
           const aisle = document.createElement('div');
           aisle.className = 'aisle-col';
           grid.appendChild(aisle);
         }
       }
 
-      if (state.rowAisles.includes(rowNumber) && rowNumber < state.rows) {
+      if ((state.rowAisles || []).includes(rowNumber) && rowNumber < state.rows) {
         const rowAisle = document.createElement('div');
         rowAisle.className = 'aisle-row';
+        rowAisle.innerText = 'LORONG';
         grid.appendChild(rowAisle);
       }
     }
@@ -748,26 +1155,27 @@
     if (!isPreviewing) {
       sidebar.style.display = 'none';
       btn.innerText = 'Kembali ke Mode Panitia';
-      sub.innerText = 'Preview Mode Peserta: Pilih nama kelompok di dropdown untuk mencari kursi';
+      sub.innerText = 'Preview Mode Peserta: Ketik nama atau pilih di dropdown untuk mencari kursi';
     } else {
       sidebar.style.display = 'block';
       btn.innerText = 'Preview Mode Peserta';
       sub.innerText = isStructureMode
         ? 'Mode Edit Bentuk: Klik atau drag kursi untuk MENGHAPUS / MEMUNCULKAN slot kursi'
         : 'Mode Panitia: Klik atau drag kursi untuk mengisi kelompok';
-      highlightedGroupId = '';
-      renderAll();
+      resetParticipantFilter();
     }
   }
 
-  // FUNGSI DOWNLOAD EXCEL (.xlsx)
+  /* ============================================================
+   * DOWNLOAD EXCEL (.xlsx)
+   * ============================================================ */
   function exportExcel() {
     if (typeof XLSX === 'undefined') {
       alert('Library Excel belum termuat. Pastikan koneksi internet aktif.');
       return;
     }
 
-    const summaryRows = [['No', 'Nama Kelompok', 'Jumlah Kursi', 'Daftar Nomor Kursi']];
+    const summaryRows = [['No', 'Nama Kelompok / Peserta', 'Jumlah Kursi', 'Daftar Nomor Kursi']];
     state.groups.forEach((grp, idx) => {
       const seats = sortSeatsNatural(
         Object.keys(state.seatData).filter(seatId => state.seatData[seatId] === grp.id)
@@ -775,22 +1183,22 @@
       summaryRows.push([idx + 1, grp.name, seats.length, seats.length > 0 ? seats.join(', ') : '-']);
     });
 
-    const detailRows = [['Nomor Kursi', 'Baris', 'Kolom', 'Nama Kelompok']];
+    const detailRows = [['Nomor Kursi', 'Baris', 'Kolom', 'Nama Kelompok / Peserta']];
     const allAssignedSeats = sortSeatsNatural(Object.keys(state.seatData));
     allAssignedSeats.forEach(seatId => {
       const grp = state.groups.find(g => g.id === state.seatData[seatId]);
       const rowLetter = seatId.replace(/[0-9]/g, '');
-      const colNumber = parseInt(seatId.replace(/[^0-9]/g, ''));
+      const colNumber = parseInt(seatId.replace(/[^0-9]/g, ''), 10);
       detailRows.push([seatId, rowLetter, colNumber, grp ? grp.name : '-']);
     });
 
     const wb = XLSX.utils.book_new();
     const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
-    wsSummary['!cols'] = [{ wch: 5 }, { wch: 28 }, { wch: 15 }, { wch: 45 }];
+    wsSummary['!cols'] = [{ wch: 5 }, { wch: 32 }, { wch: 15 }, { wch: 45 }];
     XLSX.utils.book_append_sheet(wb, wsSummary, 'Rekap Per Kelompok');
 
     const wsDetail = XLSX.utils.aoa_to_sheet(detailRows);
-    wsDetail['!cols'] = [{ wch: 14 }, { wch: 8 }, { wch: 8 }, { wch: 28 }];
+    wsDetail['!cols'] = [{ wch: 14 }, { wch: 8 }, { wch: 8 }, { wch: 32 }];
     XLSX.utils.book_append_sheet(wb, wsDetail, 'Detail Per Kursi');
 
     const safeTitle = (state.title || 'denah-tempat-duduk')
@@ -798,14 +1206,15 @@
     XLSX.writeFile(wb, `rekap-kursi-${safeTitle}.xlsx`);
   }
 
-  // PENGATURAN & AUTO-PUBLISH KE GITHUB
+  /* ============================================================
+   * PENGATURAN & AUTO-PUBLISH KE GITHUB (FIXED)
+   * ============================================================ */
   function getGithubConfig() {
     try {
       const saved = JSON.parse(localStorage.getItem(GH_CONFIG_KEY));
       if (saved) return saved;
     } catch (e) {}
 
-    // Otomatis deteksi username & nama repo jika dibuka dari *.github.io
     let autoOwner = '';
     let autoRepo = '';
     if (window.location.hostname.endsWith('.github.io')) {
@@ -852,84 +1261,80 @@
     return btoa(binString);
   }
 
-  async function publishToGitHub() {
-    const cfg = getGithubConfig();
-    if (!cfg.owner || !cfg.repo || !cfg.token) {
-      openGithubModal();
-      return;
+  function buildCleanPublishedHtml() {
+    const docClone = document.documentElement.cloneNode(true);
+    docClone.removeAttribute('style');
+
+    const bodyClone = docClone.querySelector('body');
+    if (bodyClone) {
+      bodyClone.classList.remove('structure-mode');
+      bodyClone.classList.add('participant-mode');
     }
 
-    const btn = document.getElementById('publishGithubBtn');
-    const originalText = btn.innerText;
-    btn.disabled = true;
-    btn.innerText = '⏳ Menyimpan ke GitHub...';
-
-    try {
-      // Siapkan HTML bersih dengan state terbaru tertanam di #saved-state
-      const docClone = document.documentElement.cloneNode(true);
-      const bodyClone = docClone.querySelector('body');
-      if (bodyClone) {
-        bodyClone.classList.remove('structure-mode');
-        bodyClone.classList.add('participant-mode');
-      }
-      const sidebarClone = docClone.querySelector('.sidebar');
-      if (sidebarClone) sidebarClone.style.display = '';
-
-      const gridClone = docClone.querySelector('#seatGrid');
-      if (gridClone) gridClone.innerHTML = '';
-
-      const modalClone = docClone.querySelector('#githubModal');
-      if (modalClone) modalClone.classList.remove('open');
-
-      const stateScript = docClone.querySelector('#saved-state');
-      if (stateScript) {
-        stateScript.textContent = JSON.stringify(state).replace(/</g, '\\u003c');
-      }
-
-      const finalHtml = "<!DOCTYPE html>\n" + docClone.outerHTML;
-      const apiUrl = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${cfg.path}`;
-      const headers = {
-        'Authorization': `Bearer ${cfg.token}`,
-        'Accept': 'application/vnd.github+json',
-        'Content-Type': 'application/json'
-      };
-
-      // 1. Ambil SHA file yang sedang aktif di GitHub (jika sudah ada)
-      let currentSha = null;
-      const getRes = await fetch(apiUrl, { headers });
-      if (getRes.ok) {
-        const fileInfo = await getRes.json();
-        currentSha = fileInfo.sha;
-      } else if (getRes.status !== 404) {
-        const errData = await getRes.json();
-        throw new Error(errData.message || 'Gagal mengakses repository GitHub');
-      }
-
-      // 2. Push/update file index.html langsung ke GitHub
-      const payload = {
-        message: `Update denah kursi (${new Date().toLocaleString('id-ID')})`,
-        content: utf8ToBase64(finalHtml)
-      };
-      if (currentSha) payload.sha = currentSha;
-
-      const putRes = await fetch(apiUrl, {
-        method: 'PUT',
-        headers,
-        body: JSON.stringify(payload)
-      });
-
-      if (!putRes.ok) {
-        const errData = await putRes.json();
-        throw new Error(errData.message || 'Gagal menyimpan file ke GitHub');
-      }
-
-      alert('✅ Berhasil! Denah sudah ter-publish ke GitHub.\nTunggu ±1 menit lalu refresh halaman peserta.');
-    } catch (err) {
-      alert('❌ Gagal publish ke GitHub: ' + err.message + '\n\nPastikan Token memiliki izin "Contents: Read and write" untuk repository tersebut.');
-    } finally {
-      btn.disabled = false;
-      btn.innerText = originalText;
+    // Reset tombol & state UI agar file yang ter-publish selalu bersih
+    const pubBtn = docClone.querySelector('#publishGithubBtn');
+    if (pubBtn) {
+      pubBtn.disabled = false;
+      pubBtn.removeAttribute('disabled');
+      pubBtn.innerText = '🚀 Publish ke GitHub';
     }
+    const toggleBtn = docClone.querySelector('#toggleModeBtn');
+    if (toggleBtn) toggleBtn.innerText = 'Preview Mode Peserta';
+
+    const structBtn = docClone.querySelector('#structureModeBtn');
+    if (structBtn) {
+      structBtn.classList.remove('active-tool');
+      structBtn.innerText = 'Edit Bentuk Denah (Hapus Kursi)';
+    }
+
+    const sidebarClone = docClone.querySelector('.sidebar');
+    if (sidebarClone) sidebarClone.style.display = '';
+
+    const draftBanner = docClone.querySelector('#draftBanner');
+    if (draftBanner) draftBanner.classList.remove('show');
+
+    const unsavedPill = docClone.querySelector('#unsavedPill');
+    if (unsavedPill) unsavedPill.classList.remove('show');
+
+    const modalClone = docClone.querySelector('#githubModal');
+    if (modalClone) modalClone.classList.remove('open');
+
+    // Kosongkan DOM dinamis (akan di-render otomatis oleh init())
+    const gridClone = docClone.querySelector('#seatGrid');
+    if (gridClone) {
+      gridClone.innerHTML = '';
+      gridClone.removeAttribute('style');
+    }
+    const activeDrop = docClone.querySelector('#activeGroupDropdown');
+    if (activeDrop) activeDrop.innerHTML = '';
+
+    const groupDrop = docClone.querySelector('#groupDropdown');
+    if (groupDrop) groupDrop.innerHTML = '<option value="">-- Tampilkan Semua --</option>';
+
+    const activeInfo = docClone.querySelector('#activeGroupInfo');
+    if (activeInfo) { activeInfo.innerHTML = ''; activeInfo.removeAttribute('style'); }
+
+    const badgeClone = docClone.querySelector('#selectedGroupBadge');
+    if (badgeClone) { badgeClone.innerText = ''; badgeClone.style.display = 'none'; }
+
+    const resetBtn = docClone.querySelector('#resetFilterBtn');
+    if (resetBtn) resetBtn.style.display = 'none';
+
+    const zoomLbl = docClone.querySelector('#zoomLabel');
+    if (zoomLbl) zoomLbl.innerText = '100%';
+
+    // Pastikan input token tidak pernah ikut tertulis ke HTML
+    ['#ghOwner', '#ghRepo', '#ghToken', '#searchGroupInput', '#sidebarGroupSearch'].forEach(sel => {
+      const el = docClone.querySelector(sel);
+      if (el) el.setAttribute('value', '');
+    });
+
+    const stateScript = docClone.querySelector('#saved-state');
+    if (stateScript) {
+      stateScript.textContent = JSON.stringify(state).replace(/</g, '\\u003c');
+    }
+
+    return '<!DOCTYPE html>\n' + docClone.outerHTML;
   }
 
   async function publishToGitHub() {
@@ -940,55 +1345,34 @@
     }
 
     const btn = document.getElementById('publishGithubBtn');
-    const originalText = btn.innerText;
+    const originalText = '🚀 Publish ke GitHub';
     btn.disabled = true;
     btn.innerText = '⏳ Menyimpan ke GitHub...';
 
-    // Tambahkan batas waktu 15 detik agar tombol tidak nyangkut selamanya
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    const timeoutId = setTimeout(() => controller.abort(), 20000);
 
     try {
-      const docClone = document.documentElement.cloneNode(true);
-      const bodyClone = docClone.querySelector('body');
-      if (bodyClone) {
-        bodyClone.classList.remove('structure-mode');
-        bodyClone.classList.add('participant-mode');
-      }
-      const sidebarClone = docClone.querySelector('.sidebar');
-      if (sidebarClone) sidebarClone.style.display = '';
-
-      const gridClone = docClone.querySelector('#seatGrid');
-      if (gridClone) gridClone.innerHTML = '';
-
-      const modalClone = docClone.querySelector('#githubModal');
-      if (modalClone) modalClone.classList.remove('open');
-
-      const stateScript = docClone.querySelector('#saved-state');
-      if (stateScript) {
-        stateScript.textContent = JSON.stringify(state).replace(/</g, '\\u003c');
-      }
-
-      const finalHtml = "<!DOCTYPE html>\n" + docClone.outerHTML;
-      const apiUrl = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${cfg.path}`;
+      const finalHtml = buildCleanPublishedHtml();
+      const apiUrl = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${cfg.path}`;
       const headers = {
-        'Authorization': `token ${cfg.token}`,
+        'Authorization': `Bearer ${cfg.token}`,
         'Accept': 'application/vnd.github+json',
         'Content-Type': 'application/json'
       };
 
-      // 1. Ambil SHA file saat ini
+      // 1. Ambil SHA file saat ini (jika sudah ada di repo)
       let currentSha = null;
       const getRes = await fetch(apiUrl, { headers, signal: controller.signal, cache: 'no-store' });
       if (getRes.ok) {
         const fileInfo = await getRes.json();
         currentSha = fileInfo.sha;
       } else if (getRes.status !== 404) {
-        const errData = await getRes.json();
-        throw new Error(errData.message || 'Gagal mengakses repository GitHub');
+        const errData = await getRes.json().catch(() => ({}));
+        throw new Error(errData.message || `Gagal mengakses repo (HTTP ${getRes.status})`);
       }
 
-      // 2. Push/update file index.html
+      // 2. Push/update file ke GitHub
       const payload = {
         message: `Update denah kursi (${new Date().toLocaleString('id-ID')})`,
         content: utf8ToBase64(finalHtml)
@@ -1003,16 +1387,21 @@
       });
 
       if (!putRes.ok) {
-        const errData = await putRes.json();
-        throw new Error(errData.message || 'Gagal menyimpan file ke GitHub');
+        const errData = await putRes.json().catch(() => ({}));
+        throw new Error(errData.message || `Gagal menyimpan file (HTTP ${putRes.status})`);
       }
 
-      alert('✅ Berhasil! Denah sudah ter-publish ke GitHub.\nTunggu ±1 menit lalu refresh halaman peserta.');
+      // Sinkronkan snapshot agar indikator "Belum di-publish" hilang
+      publishedSnapshot = JSON.stringify(state);
+      localStorage.removeItem(STORAGE_KEY);
+      updateUnsavedIndicator();
+
+      alert('✅ Berhasil! Denah sudah ter-publish ke GitHub.\nTunggu ±1–2 menit lalu refresh halaman peserta.');
     } catch (err) {
       if (err.name === 'AbortError') {
-        alert('❌ Waktu habis (15 detik). Cek koneksi internet atau pastikan menggunakan Classic Token (ghp_...) dengan centang "repo".');
+        alert('❌ Waktu habis (20 detik). Periksa koneksi internet dan coba lagi.');
       } else {
-        alert('❌ Gagal publish ke GitHub: ' + err.message);
+        alert('❌ Gagal publish ke GitHub: ' + err.message + '\n\nPastikan Username, Nama Repo, dan Token (izin Contents: Read & write) sudah benar.');
       }
     } finally {
       clearTimeout(timeoutId);
@@ -1020,9 +1409,8 @@
       btn.innerText = originalText;
     }
   }
-  
+
   init();
 </script>
-
-
-</body></html>
+</body>
+</html>
